@@ -24,6 +24,13 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Markings can land anywhere on the body. Language patches, spots, and gin-rin
+  glints reach from the nose to the tail, blue patches can cover the head, and
+  the Asagi body carries its scale net to the nose instead of a white head.
+  Patches no longer lean toward a variety's classic layout, such as Kohaku
+  plates, Shiro Utsuri lightning, Asagi sides, or a solid yellow or orange coat,
+  so koi led by yellow or orange show more white. The sheen band and the fin
+  marks are unchanged (#110).
 - `git-koi render` prints nothing when it succeeds. The line it printed named
   the behavior, date, and body, which `preview.html` already shows (#43).
 

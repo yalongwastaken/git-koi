@@ -5,10 +5,9 @@
 //! orange (orenji), yellow (ki), or blue (ai). Grays and languages without a color
 //! become black (sumi). Languages on the same pigment add their shares, and equal
 //! shares rank red, black, yellow, orange, then blue. Organic patches seeded by the
-//! account give each pigment body area in proportion to its share, pulled partway
-//! toward the top pigment's classic variety: red plates, black lightning, a netted blue
-//! back, or a netted solid yellow or orange coat. The second pigment adds spots, or
-//! red, orange, or yellow sides under a blue back; the third tints the fin roots. Young
+//! account give each pigment body area in proportion to its share, anywhere from nose
+//! to tail. Blue patches, and the top pigment's yellow or orange patches, carry a scale
+//! net. The second pigment adds spots, and the third tints the fin roots. Young
 //! koi show their pigments pale until [`crate::koi::FULL_COLOR_CONTRIBUTIONS`]: red,
 //! orange, yellow, and blue come in first, and black last.
 //!
@@ -27,7 +26,6 @@
 //! never lightening, and then gin-rin glints build on the color patches.
 
 use std::collections::BTreeMap;
-use std::ops::Range;
 
 use crate::history::LanguageColor;
 use crate::koi::{FULL_COLOR_CONTRIBUTIONS, KoiDevelopment, calculate_growth_fraction};
@@ -167,21 +165,13 @@ const STEEL_RAMP: [[u8; 4]; 4] = [
 
 /// Patch scores must beat the white ground's score to place a pigment.
 const WHITE_PATCH_SCORE: f64 = 0.5;
-/// Share of the patch span that pigments cover together, divided by their shares.
+/// Share of the body that pigments cover together, divided by their shares.
 const PATCH_COVERAGE: f64 = 0.58;
-/// Organic patches reach the nose; only the tail end is left unpatched.
-const PATCH_SPAN: Range<f64> = 0.0..0.86;
-/// Patches move this far from organic shapes toward the top pigment's variety layout.
-const VARIETY_PULL: f64 = 0.25;
-// The variety layout votes with a hard step, so it carries little weight against the
-// smooth patch scores.
-const VARIETY_VOTE_WEIGHT: f64 = 0.16 * VARIETY_PULL;
-/// Shared end of the Asagi's plain head, measured from the nose.
-const ASAGI_HEAD_FRACTION: f64 = 0.11;
-const SPOT_SPAN: Range<f64> = 0.12..0.8;
-const SPOT_LATERAL_LIMIT: f64 = 0.8;
-/// The full variety layout tints 40% of each fin; the pull shortens the tint with it.
-const FIN_ROOT_TINT_FRACTION: f64 = 0.4 * VARIETY_PULL;
+// Spots vote with a hard step, so they carry little weight against the smooth patch
+// scores.
+const SPOT_VOTE_WEIGHT: f64 = 0.04;
+/// The third pigment tints each fin from its root to this fraction of its length.
+const FIN_ROOT_TINT_FRACTION: f64 = 0.1;
 /// Streak color fills the fin rims and each fin beyond this fraction of its length.
 const STREAK_FIN_START_FRACTION: f64 = 0.55;
 const DULL_SATURATION: f64 = 0.3;
@@ -199,7 +189,7 @@ pub enum KoiBody {
     White,
     /// Karasu: black.
     Black,
-    /// Blue-gray with a scale net, a white head, and orange fins.
+    /// Blue-gray with a scale net and orange fins.
     Asagi,
     /// Cha: tea, with earthy colors.
     Tea,
@@ -390,7 +380,6 @@ impl KoiCoat {
         };
         let Some(pigment) = self.select_body_pigment(along_fraction, lateral_fraction) else {
             let shade_ramp: &'static [[u8; 4]] = match self.koi_body {
-                KoiBody::Asagi if along_fraction <= ASAGI_HEAD_FRACTION => &WHITE_RAMP,
                 KoiBody::Asagi if is_on_net() => &ASAGI_NET_RAMP,
                 koi_body => koi_body.select_ground_ramp(),
             };
@@ -494,15 +483,10 @@ impl KoiCoat {
         body_length_pixels: f64,
         half_width_pixels: f64,
     ) -> bool {
-        const GLINT_SPAN: Range<f64> = 0.14..0.74;
-        const GLINT_LATERAL_LIMIT: f64 = 0.86;
         // Share of scales that glint at full glimmer.
         const FULL_GLINT_SHARE: f64 = 0.36;
         let glimmer_strength = self.streak_marks.glimmer_strength;
-        if glimmer_strength <= 0.0
-            || !GLINT_SPAN.contains(&along_fraction)
-            || lateral_fraction.abs() >= GLINT_LATERAL_LIMIT
-        {
+        if glimmer_strength <= 0.0 {
             return false;
         }
         // Glints use a finer overlay than the outline net below: small highlights
@@ -519,32 +503,27 @@ impl KoiCoat {
             && scale_column.fract() < 0.42
     }
 
-    /// Blend the organic patch scores with the variety layout's vote; the white ground
-    /// competes like a pigment.
+    /// Blend the organic patch scores with the spots' vote. The white ground competes
+    /// like a pigment and takes the vote where there is no spot.
     fn select_body_pigment(&self, along_fraction: f64, lateral_fraction: f64) -> Option<Pigment> {
-        let variety_pigment = self.select_variety_pigment(along_fraction, lateral_fraction);
-        let is_in_patch_span = PATCH_SPAN.contains(&along_fraction);
+        let spot_pigment = self.select_spot_pigment(along_fraction, lateral_fraction);
         let mut selected_pigment = None;
-        let mut best_score = (1.0 - VARIETY_VOTE_WEIGHT) * WHITE_PATCH_SCORE
-            + VARIETY_VOTE_WEIGHT * f64::from(u8::from(variety_pigment.is_none()));
+        let mut best_score = (1.0 - SPOT_VOTE_WEIGHT) * WHITE_PATCH_SCORE
+            + SPOT_VOTE_WEIGHT * f64::from(u8::from(spot_pigment.is_none()));
         for (pigment_index, (&(pigment, _), patch_bias)) in self
             .pigment_shares
             .iter()
             .zip(&self.patch_biases)
             .enumerate()
         {
-            let patch_score = if is_in_patch_span {
-                sample_patch_score(
-                    self.identity_seed,
-                    pigment_index,
-                    along_fraction,
-                    lateral_fraction,
-                ) + patch_bias
-            } else {
-                0.0
-            };
-            let blended_score = (1.0 - VARIETY_VOTE_WEIGHT) * patch_score
-                + VARIETY_VOTE_WEIGHT * f64::from(u8::from(variety_pigment == Some(pigment)));
+            let patch_score = sample_patch_score(
+                self.identity_seed,
+                pigment_index,
+                along_fraction,
+                lateral_fraction,
+            ) + patch_bias;
+            let blended_score = (1.0 - SPOT_VOTE_WEIGHT) * patch_score
+                + SPOT_VOTE_WEIGHT * f64::from(u8::from(spot_pigment == Some(pigment)));
             if blended_score > best_score {
                 best_score = blended_score;
                 selected_pigment = Some(pigment);
@@ -553,51 +532,12 @@ impl KoiCoat {
         selected_pigment
     }
 
-    /// The top pigment's classic layout with the second pigment's spots: red plates
-    /// (Kohaku), black lightning and patches (Shiro Utsuri), a blue back with red,
-    /// orange, or yellow sides (Asagi), or a solid yellow or orange coat.
-    fn select_variety_pigment(
-        &self,
-        along_fraction: f64,
-        lateral_fraction: f64,
-    ) -> Option<Pigment> {
-        let identity_seed = self.identity_seed;
-        let &(base_pigment, _) = self.pigment_shares.first()?;
-        let secondary_pigment = self.pigment_shares.get(1).map(|&(pigment, _)| pigment);
-        let has_asagi_sides = base_pigment == Pigment::Ai
-            && matches!(
-                secondary_pigment,
-                Some(Pigment::Beni | Pigment::Orenji | Pigment::Ki)
-            );
-        if let Some(secondary_pigment) = secondary_pigment
-            && !has_asagi_sides
-            && SPOT_SPAN.contains(&along_fraction)
-            && lateral_fraction.abs() < SPOT_LATERAL_LIMIT
-            && sample_spot_noise(identity_seed, along_fraction, lateral_fraction)
-                > self.spot_threshold
-        {
-            return Some(secondary_pigment);
-        }
-        match base_pigment {
-            Pigment::Beni => is_in_red_plate(identity_seed, along_fraction, lateral_fraction)
-                .then_some(Pigment::Beni),
-            Pigment::Sumi => {
-                let is_in_lightning = along_fraction < 0.13
-                    && (lateral_fraction - 0.25 * (along_fraction * 55.0).sin()).abs() < 0.14;
-                (is_in_lightning
-                    || sample_fractal_noise(
-                        identity_seed,
-                        along_fraction * 4.0 + 60.0,
-                        lateral_fraction * 1.2,
-                    ) > 0.5)
-                    .then_some(Pigment::Sumi)
-            }
-            Pigment::Ai if along_fraction < ASAGI_HEAD_FRACTION => None,
-            Pigment::Ai if lateral_fraction.abs() > 0.64 => {
-                secondary_pigment.filter(|_| has_asagi_sides)
-            }
-            Pigment::Ai | Pigment::Ki | Pigment::Orenji => Some(base_pigment),
-        }
+    /// The second pigment, where its spot noise clears the spot threshold.
+    fn select_spot_pigment(&self, along_fraction: f64, lateral_fraction: f64) -> Option<Pigment> {
+        let &(secondary_pigment, _) = self.pigment_shares.get(1)?;
+        (sample_spot_noise(self.identity_seed, along_fraction, lateral_fraction)
+            > self.spot_threshold)
+            .then_some(secondary_pigment)
     }
 
     /// Swap in the pale ramp on the dithered share of pixels whose pigment has not
@@ -689,16 +629,16 @@ fn calculate_pigment_development(pigment: Pigment, color_fraction: f64) -> f64 {
     fraction * fraction * (3.0 - 2.0 * fraction)
 }
 
-/// A grid over the patch span, weighted by half width so each sample stands for its
+/// A grid over the whole body, weighted by half width so each sample stands for its
 /// share of body area.
 fn sample_body(calculate_half_width: impl Fn(f64) -> f64) -> Vec<BodySample> {
     const ALONG_STEP_FRACTION: f64 = 0.005;
     const LATERAL_STEPS: usize = 41;
     const LATERAL_STEP_FRACTION: f64 = 0.05;
-    let along_steps = ((PATCH_SPAN.end - PATCH_SPAN.start) / ALONG_STEP_FRACTION).round() as usize;
+    let along_steps = (1.0 / ALONG_STEP_FRACTION).round() as usize;
     let mut body_samples = Vec::with_capacity(along_steps * LATERAL_STEPS);
     for along_step in 0..along_steps {
-        let along_fraction = PATCH_SPAN.start + along_step as f64 * ALONG_STEP_FRACTION;
+        let along_fraction = along_step as f64 * ALONG_STEP_FRACTION;
         let area_weight = calculate_half_width(along_fraction);
         for lateral_step in 0..LATERAL_STEPS {
             body_samples.push(BodySample {
@@ -768,7 +708,7 @@ fn fit_patch_biases(
 }
 
 /// The spot noise level above which the second pigment's spots cover their target
-/// share of the spot span; no second pigment means no spots.
+/// share of the body; no second pigment means no spots.
 fn find_spot_threshold(
     pigment_shares: &[(Pigment, f64)],
     identity_seed: u64,
@@ -782,7 +722,6 @@ fn find_spot_threshold(
     let spot_coverage = (secondary_share * SPOTS_PER_SHARE).min(MAX_SPOT_COVERAGE);
     let mut spot_noises: Vec<f64> = body_samples
         .iter()
-        .filter(|body_sample| SPOT_SPAN.contains(&body_sample.along_fraction))
         .map(|body_sample| {
             sample_spot_noise(
                 identity_seed,
@@ -817,45 +756,8 @@ fn sample_spot_noise(identity_seed: u64, along_fraction: f64, lateral_fraction: 
     )
 }
 
-/// Kohaku's three red plates from head to tail, each with a seeded lean, width, and
-/// edge.
-fn is_in_red_plate(identity_seed: u64, along_fraction: f64, lateral_fraction: f64) -> bool {
-    const PLATE_SHARES: [f64; 3] = [0.42, 0.33, 0.25];
-    const PLATES_START_FRACTION: f64 = 0.035;
-    const PLATES_END_FRACTION: f64 = 0.8;
-    const PLATE_GAP_FRACTION: f64 = 0.05;
-    let plated_fraction = PLATES_END_FRACTION
-        - PLATES_START_FRACTION
-        - PLATE_GAP_FRACTION * (PLATE_SHARES.len() - 1) as f64;
-    let mut plate_start_fraction = PLATES_START_FRACTION;
-    for (plate_index, plate_share) in PLATE_SHARES.into_iter().enumerate() {
-        let plate_length_fraction = plated_fraction * plate_share;
-        let plate_center_fraction = plate_start_fraction + plate_length_fraction / 2.0;
-        plate_start_fraction += plate_length_fraction + PLATE_GAP_FRACTION;
-        let lattice_index = plate_index as i64;
-        let plate_lean = (hash_lattice_point(identity_seed, lattice_index, 1) - 0.5) * 0.55;
-        let plate_half_width = 0.62 + hash_lattice_point(identity_seed, lattice_index, 2) * 0.24;
-        let edge_wobble = (sample_fractal_noise(
-            identity_seed ^ 0xa11ce,
-            along_fraction * 16.0 + plate_index as f64 * 31.0,
-            lateral_fraction * 2.4,
-        ) - 0.5)
-            * 0.9;
-        let plate_distance = ((along_fraction - plate_center_fraction)
-            / (plate_length_fraction / 2.0))
-            .abs()
-            .powi(4)
-            + ((lateral_fraction - plate_lean) / plate_half_width)
-                .abs()
-                .powi(4);
-        if plate_distance < 1.0 + edge_wobble {
-            return true;
-        }
-    }
-    false
-}
-
-/// Offset rows of scale outlines for blue backs and solid yellow or orange coats.
+/// Offset rows of scale outlines for the Asagi body, blue patches, and the top
+/// pigment's yellow or orange patches.
 fn is_on_scale_net(
     along_fraction: f64,
     lateral_fraction: f64,
@@ -919,7 +821,7 @@ mod tests {
     use crate::koi::derive_koi_development;
 
     #[test]
-    fn organic_patches_can_reach_the_tip_of_the_nose_on_every_body() {
+    fn organic_patches_can_reach_both_ends_of_the_body_on_every_body() {
         let snapshot: AccountSnapshot =
             serde_json::from_str(include_str!("../tests/fixtures/account-with-history.json"))
                 .unwrap();
@@ -939,9 +841,9 @@ mod tests {
                     Some(language_color.try_into().unwrap()),
                 )]
                 .into();
-                // Accounts may have plain noses, but there must be no blanket
-                // exclusion of the snout for either red or blue patches.
-                for along_fraction in [0.0, 0.01] {
+                // Accounts may have plain ends, but there must be no blanket
+                // exclusion of the snout or the tail for either red or blue patches.
+                for along_fraction in [0.0, 0.01, 0.95, 0.99] {
                     let has_pigment = (0..32).any(|identity_seed| {
                         development.identity_seed = identity_seed;
                         let koi_coat = KoiCoat::new(&development, koi_body, |_| 1.0);
@@ -949,7 +851,7 @@ mod tests {
                     });
                     assert!(
                         has_pigment,
-                        "{koi_body:?}, {language_color}, nose position {along_fraction}"
+                        "{koi_body:?}, {language_color}, position {along_fraction}"
                     );
                 }
             }
