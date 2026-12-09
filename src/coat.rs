@@ -30,12 +30,13 @@
 //! the fin rims or the patches on the head and body, is the renderer's choice.
 
 use std::collections::BTreeMap;
+use std::slice;
 
 use crate::history::LanguageColor;
 use crate::koi::{FULL_COLOR_CONTRIBUTIONS, KoiDevelopment, calculate_growth_fraction};
 use crate::markings::{StreakMarks, calculate_streak_marks};
 
-pub(crate) const WHITE_RAMP: [[u8; 4]; 4] = [
+const WHITE_RAMP: [[u8; 4]; 4] = [
     [90, 105, 136, 255],
     [139, 155, 180, 255],
     [192, 203, 220, 255],
@@ -179,6 +180,234 @@ const VIVID_SATURATION_GAIN: f64 = 0.3;
 const DULL_DARKENING: f64 = 0.15;
 const VIVID_BRIGHTENING: f64 = 0.12;
 
+/// Every color one body shows, as a value: the six bodies are six of these. The pale
+/// colors of pigments that have not developed yet and the glint stay with the
+/// pigments, because they never change with the body.
+pub(crate) struct BodyColors {
+    /// The body's own color.
+    ground: &'static [[u8; 4]],
+    /// The scale net over the bare ground, on a body that has one.
+    ground_net: Option<&'static [[u8; 4]]>,
+    /// Which shade of the ground is its light shade.
+    ground_light_shade: usize,
+    /// How much of a highlight the bare ground catches: one for a metallic ground,
+    /// zero otherwise.
+    ground_sheen: f64,
+    /// The plain color around the body.
+    trim: &'static [[u8; 4]],
+    /// The current streak's color, chosen to stand out against the trim.
+    streak: &'static [[u8; 4]],
+    /// How each language pigment shows on this body.
+    pigments: BodyPigments,
+    /// The darkest color.
+    pub(crate) ink: [u8; 4],
+    /// Pale shades, from gray-blue to white.
+    pub(crate) pale: &'static [[u8; 4]],
+    /// A food pellet's lit pixel and its shaded pixel.
+    pub(crate) pellet: [[u8; 4]; 2],
+    /// The blues a koi takes on under water.
+    pub(crate) water: WaterColors,
+}
+
+/// How each language pigment shows on one body.
+struct BodyPigments {
+    beni: PigmentColors,
+    sumi: PigmentColors,
+    ki: PigmentColors,
+    orenji: PigmentColors,
+    ai: PigmentColors,
+}
+
+impl BodyPigments {
+    fn select(&self, pigment: Pigment) -> &PigmentColors {
+        match pigment {
+            Pigment::Beni => &self.beni,
+            Pigment::Sumi => &self.sumi,
+            Pigment::Ki => &self.ki,
+            Pigment::Orenji => &self.orenji,
+            Pigment::Ai => &self.ai,
+        }
+    }
+}
+
+/// How one language pigment shows on one body.
+struct PigmentColors {
+    ramp: &'static [[u8; 4]],
+    /// The dark scale net over this color's patches, where it has one.
+    net: Option<&'static [[u8; 4]]>,
+    /// The color equals the body's trim, so an accent in it stays plain and never shows
+    /// against the trim.
+    matches_trim: bool,
+}
+
+impl PigmentColors {
+    /// A color without a net, unlike the trim.
+    const fn new(ramp: &'static [[u8; 4]]) -> Self {
+        Self {
+            ramp,
+            net: None,
+            matches_trim: false,
+        }
+    }
+}
+
+/// The blues a koi takes on under water.
+#[derive(Clone, Copy)]
+pub(crate) struct WaterColors {
+    /// What the koi's darkest shades turn toward.
+    pub(crate) deep: [u8; 4],
+    /// What the koi's middle shades turn toward.
+    pub(crate) middle: [u8; 4],
+    /// What the koi's lightest shades turn toward.
+    pub(crate) shallow: [u8; 4],
+    /// What the outline and whiskers turn toward.
+    pub(crate) outline: [u8; 4],
+}
+
+const INK: [u8; 4] = [24, 20, 37, 255];
+const PELLET_COLORS: [[u8; 4]; 2] = [[228, 166, 114, 255], [184, 111, 80, 255]];
+const WATER_COLORS: WaterColors = WaterColors {
+    deep: [18, 78, 137, 255],
+    middle: [0, 153, 219, 255],
+    shallow: [190, 225, 245, 255],
+    outline: [24, 48, 92, 255],
+};
+
+const WHITE_COLORS: BodyColors = BodyColors {
+    ground: &WHITE_RAMP,
+    ground_net: None,
+    ground_light_shade: 2,
+    ground_sheen: 0.0,
+    trim: &WHITE_RAMP,
+    streak: &STREAK_GOLD_RAMP,
+    pigments: BodyPigments {
+        beni: PigmentColors::new(&RED_RAMP),
+        sumi: PigmentColors::new(&BLACK_RAMP),
+        ki: PigmentColors::new(&YELLOW_RAMP),
+        orenji: PigmentColors::new(&ORANGE_RAMP),
+        // Only the standard blue carries its dark net.
+        ai: PigmentColors {
+            net: Some(&BLUE_NET_RAMP),
+            ..PigmentColors::new(&BLUE_RAMP)
+        },
+    },
+    ink: INK,
+    pale: &WHITE_RAMP,
+    pellet: PELLET_COLORS,
+    water: WATER_COLORS,
+};
+
+/// Black turns black patches white, brightens yellow, and turns blue sky blue.
+const BLACK_COLORS: BodyColors = BodyColors {
+    ground: &BLACK_RAMP,
+    ground_net: None,
+    ground_light_shade: 2,
+    ground_sheen: 0.0,
+    trim: &WHITE_RAMP,
+    streak: &STREAK_GOLD_RAMP,
+    pigments: BodyPigments {
+        beni: PigmentColors::new(&RED_RAMP),
+        sumi: PigmentColors {
+            matches_trim: true,
+            ..PigmentColors::new(&WHITE_RAMP)
+        },
+        ki: PigmentColors::new(&BRIGHT_YELLOW_RAMP),
+        orenji: PigmentColors::new(&ORANGE_RAMP),
+        ai: PigmentColors::new(&SKY_RAMP),
+    },
+    ink: INK,
+    pale: &WHITE_RAMP,
+    pellet: PELLET_COLORS,
+    water: WATER_COLORS,
+};
+
+/// Asagi turns blue patches white and brightens yellow.
+const ASAGI_COLORS: BodyColors = BodyColors {
+    ground: &ASAGI_RAMP,
+    ground_net: Some(&ASAGI_NET_RAMP),
+    ground_light_shade: 2,
+    ground_sheen: 0.0,
+    trim: &ORANGE_RAMP,
+    streak: &RED_RAMP,
+    pigments: BodyPigments {
+        beni: PigmentColors::new(&RED_RAMP),
+        sumi: PigmentColors::new(&BLACK_RAMP),
+        ki: PigmentColors::new(&BRIGHT_YELLOW_RAMP),
+        orenji: PigmentColors {
+            matches_trim: true,
+            ..PigmentColors::new(&ORANGE_RAMP)
+        },
+        ai: PigmentColors::new(&WHITE_RAMP),
+    },
+    ink: INK,
+    pale: &WHITE_RAMP,
+    pellet: PELLET_COLORS,
+    water: WATER_COLORS,
+};
+
+/// Tea redraws every pigment in earthy colors.
+const TEA_COLORS: BodyColors = BodyColors {
+    ground: &TEA_RAMP,
+    ground_net: None,
+    ground_light_shade: 2,
+    ground_sheen: 0.0,
+    trim: &TEA_RAMP,
+    streak: &STREAK_GOLD_RAMP,
+    pigments: BodyPigments {
+        beni: PigmentColors::new(&RUST_RAMP),
+        sumi: PigmentColors::new(&UMBER_RAMP),
+        ki: PigmentColors::new(&SAND_RAMP),
+        orenji: PigmentColors::new(&CLAY_RAMP),
+        ai: PigmentColors::new(&SLATE_RAMP),
+    },
+    ink: INK,
+    pale: &WHITE_RAMP,
+    pellet: PELLET_COLORS,
+    water: WATER_COLORS,
+};
+
+/// Gold turns yellow patches platinum, so they stay visible on it.
+const GOLD_COLORS: BodyColors = BodyColors {
+    ground: &GOLD_RAMP,
+    ground_net: None,
+    ground_light_shade: 3,
+    ground_sheen: 1.0,
+    trim: &GOLD_RAMP,
+    streak: &RED_RAMP,
+    pigments: BodyPigments {
+        beni: PigmentColors::new(&METAL_RED_RAMP),
+        sumi: PigmentColors::new(&BRONZE_RAMP),
+        ki: PigmentColors::new(&PLATINUM_RAMP),
+        orenji: PigmentColors::new(&COPPER_RAMP),
+        ai: PigmentColors::new(&METAL_BLUE_RAMP),
+    },
+    ink: INK,
+    pale: &WHITE_RAMP,
+    pellet: PELLET_COLORS,
+    water: WATER_COLORS,
+};
+
+/// Platinum turns yellow patches gold, so they stay visible on it.
+const PLATINUM_COLORS: BodyColors = BodyColors {
+    ground: &PLATINUM_RAMP,
+    ground_net: None,
+    ground_light_shade: 3,
+    ground_sheen: 1.0,
+    trim: &PLATINUM_RAMP,
+    streak: &STREAK_GOLD_RAMP,
+    pigments: BodyPigments {
+        beni: PigmentColors::new(&METAL_ORANGE_RAMP),
+        sumi: PigmentColors::new(&STEEL_RAMP),
+        ki: PigmentColors::new(&GOLD_RAMP),
+        orenji: PigmentColors::new(&COPPER_RAMP),
+        ai: PigmentColors::new(&METAL_BLUE_RAMP),
+    },
+    ink: INK,
+    pale: &WHITE_RAMP,
+    pellet: PELLET_COLORS,
+    water: WATER_COLORS,
+};
+
 /// The koi's ground color, chosen by the profile owner. Each body redraws the language
 /// pigments in its own palette, and a pigment that would match the ground swaps to one
 /// that stays visible.
@@ -200,75 +429,15 @@ pub enum KoiBody {
 }
 
 impl KoiBody {
-    fn select_ground_ramp(self) -> &'static [[u8; 4]] {
+    /// Every color this body shows.
+    pub(crate) fn select_colors(self) -> &'static BodyColors {
         match self {
-            Self::White => &WHITE_RAMP,
-            Self::Black => &BLACK_RAMP,
-            Self::Asagi => &ASAGI_RAMP,
-            Self::Tea => &TEA_RAMP,
-            Self::Gold => &GOLD_RAMP,
-            Self::Platinum => &PLATINUM_RAMP,
-        }
-    }
-
-    fn select_trim_ramp(self) -> &'static [[u8; 4]] {
-        match self {
-            Self::White | Self::Black => &WHITE_RAMP,
-            Self::Asagi => &ORANGE_RAMP,
-            Self::Tea | Self::Gold | Self::Platinum => self.select_ground_ramp(),
-        }
-    }
-
-    /// A light shade of the body's own color, or on the black body its lightest shade.
-    fn select_ground_light_ramp(self) -> &'static [[u8; 4]] {
-        let ground_ramp = self.select_ground_ramp();
-        let shade_index = match self {
-            Self::Black => ground_ramp.len() - 1,
-            _ => ground_ramp.len() - 2,
-        };
-        &ground_ramp[shade_index..=shade_index]
-    }
-
-    /// The current streak's color, chosen to stand out against this body's trim.
-    fn select_streak_ramp(self) -> &'static [[u8; 4]] {
-        match self {
-            Self::Asagi | Self::Gold => &RED_RAMP,
-            Self::White | Self::Black | Self::Tea | Self::Platinum => &STREAK_GOLD_RAMP,
-        }
-    }
-
-    /// How much the bare ground catches the light: fully on gold and platinum, not at all
-    /// on the rest.
-    fn select_ground_sheen(self) -> f64 {
-        match self {
-            Self::Gold | Self::Platinum => 1.0,
-            Self::White | Self::Black | Self::Asagi | Self::Tea => 0.0,
-        }
-    }
-
-    fn select_pigment_ramp(self, pigment: Pigment) -> &'static [[u8; 4]] {
-        match (self, pigment) {
-            (Self::Black, Pigment::Sumi) | (Self::Asagi, Pigment::Ai) => &WHITE_RAMP,
-            (Self::Black | Self::Asagi, Pigment::Ki) => &BRIGHT_YELLOW_RAMP,
-            (Self::Black, Pigment::Ai) => &SKY_RAMP,
-            (Self::Tea, Pigment::Beni) => &RUST_RAMP,
-            (Self::Tea, Pigment::Sumi) => &UMBER_RAMP,
-            (Self::Tea, Pigment::Ki) => &SAND_RAMP,
-            (Self::Tea, Pigment::Orenji) => &CLAY_RAMP,
-            (Self::Tea, Pigment::Ai) => &SLATE_RAMP,
-            (Self::Gold, Pigment::Beni) => &METAL_RED_RAMP,
-            (Self::Gold, Pigment::Sumi) => &BRONZE_RAMP,
-            (Self::Gold, Pigment::Ki) => &PLATINUM_RAMP,
-            (Self::Platinum, Pigment::Beni) => &METAL_ORANGE_RAMP,
-            (Self::Platinum, Pigment::Sumi) => &STEEL_RAMP,
-            (Self::Platinum, Pigment::Ki) => &GOLD_RAMP,
-            (Self::Gold | Self::Platinum, Pigment::Orenji) => &COPPER_RAMP,
-            (Self::Gold | Self::Platinum, Pigment::Ai) => &METAL_BLUE_RAMP,
-            (_, Pigment::Beni) => &RED_RAMP,
-            (_, Pigment::Sumi) => &BLACK_RAMP,
-            (_, Pigment::Ki) => &YELLOW_RAMP,
-            (_, Pigment::Orenji) => &ORANGE_RAMP,
-            (_, Pigment::Ai) => &BLUE_RAMP,
+            Self::White => &WHITE_COLORS,
+            Self::Black => &BLACK_COLORS,
+            Self::Asagi => &ASAGI_COLORS,
+            Self::Tea => &TEA_COLORS,
+            Self::Gold => &GOLD_COLORS,
+            Self::Platinum => &PLATINUM_COLORS,
         }
     }
 }
@@ -291,7 +460,7 @@ enum Pigment {
 /// A koi's language pigments laid out on one body shape.
 pub(crate) struct KoiCoat {
     identity_seed: u64,
-    koi_body: KoiBody,
+    body_colors: &'static BodyColors,
     /// Largest share first; equal shares keep pigment order.
     pigment_shares: Vec<(Pigment, f64)>,
     patch_biases: Vec<f64>,
@@ -307,6 +476,10 @@ pub(crate) enum Print {
     Ground,
     /// One light shade of the body's own color. Covers every point.
     GroundLight,
+    /// The darkest color, in one shade. Covers every point.
+    Ink,
+    /// Pale shades, from gray-blue to white. Covers every point.
+    Pale,
     /// The language patches and the second language's spots, where the ground does not
     /// show through.
     Patches,
@@ -378,7 +551,7 @@ impl KoiCoat {
         let body_samples = sample_body(calculate_half_width);
         Self {
             identity_seed,
-            koi_body,
+            body_colors: koi_body.select_colors(),
             patch_biases: fit_patch_biases(&pigment_shares, identity_seed, &body_samples),
             spot_threshold: find_spot_threshold(&pigment_shares, identity_seed, &body_samples),
             pigment_shares,
@@ -393,26 +566,33 @@ impl KoiCoat {
     pub(crate) fn paint(&self, print: Print, surface_point: &SurfacePoint) -> Option<CoatPaint> {
         match print {
             Print::Ground => Some(self.paint_ground(surface_point)),
-            Print::GroundLight => Some(CoatPaint::plain(self.koi_body.select_ground_light_ramp())),
+            Print::GroundLight => {
+                let shade_index = self.body_colors.ground_light_shade;
+                Some(CoatPaint::plain(
+                    &self.body_colors.ground[shade_index..=shade_index],
+                ))
+            }
+            Print::Ink => Some(CoatPaint::plain(slice::from_ref(&self.body_colors.ink))),
+            Print::Pale => Some(CoatPaint::plain(self.body_colors.pale)),
             Print::Patches => self.paint_patches(surface_point),
             Print::Glints => self
                 .is_glinting(surface_point)
                 .then(|| CoatPaint::plain(&GLINT_RAMP)),
-            Print::Trim => Some(CoatPaint::plain(self.koi_body.select_trim_ramp())),
+            Print::Trim => Some(CoatPaint::plain(self.body_colors.trim)),
             Print::Streak => (surface_point.dither_threshold
                 < self.streak_marks.streak_fin_strength)
-                .then(|| CoatPaint::plain(self.koi_body.select_streak_ramp())),
+                .then(|| CoatPaint::plain(self.body_colors.streak)),
             Print::Accent => self.paint_accent(surface_point),
         }
     }
 
     fn paint_ground(&self, surface_point: &SurfacePoint) -> CoatPaint {
-        let shade_ramp: &'static [[u8; 4]] = match self.koi_body {
-            KoiBody::Asagi if is_on_scale_net(surface_point) => &ASAGI_NET_RAMP,
-            koi_body => koi_body.select_ground_ramp(),
+        let shade_ramp = match self.body_colors.ground_net {
+            Some(net_ramp) if is_on_scale_net(surface_point) => net_ramp,
+            _ => self.body_colors.ground,
         };
         CoatPaint {
-            sheen: self.koi_body.select_ground_sheen(),
+            sheen: self.body_colors.ground_sheen,
             ..CoatPaint::plain(shade_ramp)
         }
     }
@@ -420,19 +600,19 @@ impl KoiCoat {
     fn paint_patches(&self, surface_point: &SurfacePoint) -> Option<CoatPaint> {
         let pigment =
             self.select_body_pigment(surface_point.along_fraction, surface_point.lateral_fraction)?;
-        let pigment_ramp = self.koi_body.select_pigment_ramp(pigment);
+        let pigment_colors = self.body_colors.pigments.select(pigment);
         let base_pigment = self.pigment_shares.first().map(|&(pigment, _)| pigment);
-        let shade_ramp: &'static [[u8; 4]] = match pigment {
-            // Only the standard blue carries its dark net.
-            Pigment::Ai if pigment_ramp == BLUE_RAMP && is_on_scale_net(surface_point) => {
-                &BLUE_NET_RAMP
-            }
-            Pigment::Ki | Pigment::Orenji
-                if base_pigment == Some(pigment) && is_on_scale_net(surface_point) =>
-            {
-                &pigment_ramp[..1]
-            }
-            _ => pigment_ramp,
+        let shade_ramp = if let Some(net_ramp) = pigment_colors.net
+            && is_on_scale_net(surface_point)
+        {
+            net_ramp
+        } else if matches!(pigment, Pigment::Ki | Pigment::Orenji)
+            && base_pigment == Some(pigment)
+            && is_on_scale_net(surface_point)
+        {
+            &pigment_colors.ramp[..1]
+        } else {
+            pigment_colors.ramp
         };
         Some(CoatPaint {
             shade_ramp: self.develop_ramp(pigment, shade_ramp, surface_point.dither_threshold),
@@ -442,22 +622,22 @@ impl KoiCoat {
         })
     }
 
-    /// The third pigment's color, as vivid as the language colors. A color that matches
-    /// the trim stays plain, so it never shows against it.
+    /// The third pigment's color, as vivid as the language colors. A developed color
+    /// that matches the trim stays plain, so it never shows against it.
     fn paint_accent(&self, surface_point: &SurfacePoint) -> Option<CoatPaint> {
         let &(tertiary_pigment, _) = self.pigment_shares.get(2)?;
-        let tint_ramp = self.develop_ramp(
-            tertiary_pigment,
-            self.koi_body.select_pigment_ramp(tertiary_pigment),
-            surface_point.dither_threshold,
-        );
-        Some(if tint_ramp == self.koi_body.select_trim_ramp() {
-            CoatPaint::plain(tint_ramp)
-        } else {
-            CoatPaint {
-                saturation: self.calculate_vibrancy_saturation(),
-                ..CoatPaint::plain(tint_ramp)
-            }
+        let pigment_colors = self.body_colors.pigments.select(tertiary_pigment);
+        let dither_threshold = surface_point.dither_threshold;
+        if pigment_colors.matches_trim && self.is_developed(tertiary_pigment, dither_threshold) {
+            return Some(CoatPaint::plain(pigment_colors.ramp));
+        }
+        Some(CoatPaint {
+            saturation: self.calculate_vibrancy_saturation(),
+            ..CoatPaint::plain(self.develop_ramp(
+                tertiary_pigment,
+                pigment_colors.ramp,
+                dither_threshold,
+            ))
         })
     }
 
@@ -550,6 +730,11 @@ impl KoiCoat {
             .then_some(secondary_pigment)
     }
 
+    /// Whether a pigment has developed at a pixel, from its dither threshold.
+    fn is_developed(&self, pigment: Pigment, dither_threshold: f64) -> bool {
+        dither_threshold <= calculate_pigment_development(pigment, self.color_fraction)
+    }
+
     /// Swap in the pale ramp on the dithered share of pixels whose pigment has not
     /// yet come in.
     fn develop_ramp(
@@ -558,7 +743,7 @@ impl KoiCoat {
         shade_ramp: &'static [[u8; 4]],
         dither_threshold: f64,
     ) -> &'static [[u8; 4]] {
-        if dither_threshold <= calculate_pigment_development(pigment, self.color_fraction) {
+        if self.is_developed(pigment, dither_threshold) {
             return shade_ramp;
         }
         if shade_ramp.len() == 1 {

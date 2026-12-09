@@ -2,13 +2,13 @@
 
 use std::f64::consts::TAU;
 
-use crate::coat::WHITE_RAMP;
+use crate::coat::BodyColors;
 use crate::pond::PondSize;
 
 use super::anatomy::{KoiAnatomy, interpolate};
 use super::curve::{CurvePoint, calculate_forward_direction};
 use super::mouth::calculate_mouth_position;
-use super::shading::{OUTLINE_COLOR, calculate_dither_threshold};
+use super::shading::calculate_dither_threshold;
 
 /// Surface feeding: ripple rings spreading from the mouth and food pellets drifting in
 /// to it, drawn on the water around the koi. Where the frame edge leaves too little
@@ -18,6 +18,7 @@ pub(super) fn paint_feeding(
     rgba_pixels: &mut [[u8; 4]],
     body_spine: &[CurvePoint],
     koi_anatomy: &KoiAnatomy,
+    body_colors: &BodyColors,
     pose_center: [f64; 2],
     feeding_phase: f64,
 ) {
@@ -54,6 +55,7 @@ pub(super) fn paint_feeding(
         mouth,
         room,
         koi_anatomy.body_length_pixels,
+        body_colors.pale,
         feeding_phase,
         &mut paint_water,
     );
@@ -61,16 +63,18 @@ pub(super) fn paint_feeding(
         mouth,
         room,
         forward_direction,
+        body_colors.pellet,
         feeding_phase,
         &mut paint_water,
     );
 }
 
-/// Expanding ripple rings, scaled to the space around the mouth.
+/// Expanding ripple rings in pale shades, scaled to the space around the mouth.
 fn paint_feeding_rings(
     mouth: [f64; 2],
     room: [f64; 2],
     body_length_pixels: f64,
+    pale_ramp: &[[u8; 4]],
     feeding_phase: f64,
     paint_water: &mut impl FnMut([f64; 2], [u8; 4], f64),
 ) {
@@ -92,7 +96,7 @@ fn paint_feeding_rings(
             * body_length_pixels
             * RING_WIDTH_PER_BODY_LENGTH
             * (RING_START_WIDTH_FRACTION + RING_WIDTH_GROWTH_FRACTION * ring_phase);
-        let ring_color = WHITE_RAMP[if ring_index % 2 == 1 { 2 } else { 1 }];
+        let ring_color = pale_ramp[if ring_index % 2 == 1 { 2 } else { 1 }];
         let mut ring_angle: f64 = 0.0;
         while ring_angle < TAU {
             paint_water(
@@ -113,6 +117,7 @@ fn paint_feeding_pellets(
     mouth: [f64; 2],
     room: [f64; 2],
     forward_direction: [f64; 2],
+    pellet_colors: [[u8; 4]; 2],
     feeding_phase: f64,
     paint_water: &mut impl FnMut([f64; 2], [u8; 4], f64),
 ) {
@@ -122,7 +127,6 @@ fn paint_feeding_pellets(
     const PELLET_WANDER_PIXELS: f64 = 9.0;
     // Pellets vanish just before they reach the mouth.
     const PELLET_EATEN_LIFE: f64 = 0.92;
-    const PELLET_COLORS: [[u8; 4]; 2] = [[228, 166, 114, 255], [184, 111, 80, 255]];
     // The second pellet pixel sits one to the right, so leave it room too.
     let farthest_pellet_pixels = PELLET_NEAREST_PIXELS + PELLET_REACH_PIXELS + PELLET_WANDER_PIXELS;
     let pellet_scale = 1.0_f64.min((room[0].min(room[1]) - 1.0).max(0.0) / farthest_pellet_pixels);
@@ -141,10 +145,10 @@ fn paint_feeding_pellets(
                 + pellet_scale
                     * (forward_direction[1] * reach + (pellet_index as f64 * 1.7).cos() * wander),
         ];
-        paint_water(pellet_point, PELLET_COLORS[0], 1.0);
+        paint_water(pellet_point, pellet_colors[0], 1.0);
         paint_water(
             [pellet_point[0] + 1.0, pellet_point[1]],
-            PELLET_COLORS[1],
+            pellet_colors[1],
             1.0,
         );
     }
@@ -157,12 +161,14 @@ pub(super) fn paint_depth(
     pond_size: PondSize,
     rgba_pixels: &mut [[u8; 4]],
     fish_pixel_mask: &[bool],
+    body_colors: &BodyColors,
     depth: f64,
 ) {
-    const DEEP_WATER: [f64; 3] = [18.0, 78.0, 137.0];
-    const MID_WATER: [f64; 3] = [0.0, 153.0, 219.0];
-    const SHALLOW_WATER: [f64; 3] = [190.0, 225.0, 245.0];
-    const OUTLINE_WATER: [f64; 3] = [24.0, 48.0, 92.0];
+    let water = body_colors.water;
+    let [deep_water, middle_water, shallow_water, outline_water] =
+        [water.deep, water.middle, water.shallow, water.outline].map(|water_color| {
+            [0, 1, 2].map(|channel_index| f64::from(water_color[channel_index]))
+        });
     const FISH_DROPOUT_PER_DEPTH: f64 = 0.15;
     const OUTLINE_DROPOUT_PER_DEPTH: f64 = 0.45;
     const TINT_PER_DEPTH: f64 = 1.15;
@@ -193,15 +199,15 @@ pub(super) fn paint_depth(
                 (0.3 * original_color[0] + 0.59 * original_color[1] + 0.11 * original_color[2])
                     / 255.0;
             let (from_color, to_color, blend) = if brightness < 0.5 {
-                (DEEP_WATER, MID_WATER, brightness * 2.0)
+                (deep_water, middle_water, brightness * 2.0)
             } else {
-                (MID_WATER, SHALLOW_WATER, brightness * 2.0 - 1.0)
+                (middle_water, shallow_water, brightness * 2.0 - 1.0)
             };
             [0, 1, 2].map(|channel_index| {
                 interpolate(from_color[channel_index], to_color[channel_index], blend)
             })
         } else {
-            OUTLINE_WATER
+            outline_water
         };
         for channel_index in 0..3 {
             pixel_channels[channel_index] = interpolate(
@@ -214,7 +220,12 @@ pub(super) fn paint_depth(
     }
 }
 
-pub(super) fn paint_outline(pond_size: PondSize, rgba_pixels: &mut [[u8; 4]]) {
+/// Ink around every painted pixel, on the empty pixels beside it.
+pub(super) fn paint_outline(
+    pond_size: PondSize,
+    rgba_pixels: &mut [[u8; 4]],
+    body_colors: &BodyColors,
+) {
     let original_pixels = rgba_pixels.to_vec();
     let frame_width = pond_size.width_pixels() as usize;
     for (pixel_index, pixel_channels) in rgba_pixels.iter_mut().enumerate() {
@@ -229,7 +240,7 @@ pub(super) fn paint_outline(pond_size: PondSize, rgba_pixels: &mut [[u8; 4]]) {
             || (pixel_y + 1 < pond_size.height_pixels() as usize
                 && original_pixels[pixel_index + frame_width][3] != 0);
         if touches_shape {
-            *pixel_channels = OUTLINE_COLOR;
+            *pixel_channels = body_colors.ink;
         }
     }
 }

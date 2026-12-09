@@ -5,7 +5,7 @@ use crate::pond::PondSize;
 
 use super::anatomy::{KoiAnatomy, interpolate};
 use super::curve::{CurvePoint, calculate_forward_direction};
-use super::shading::{OUTLINE_COLOR, calculate_dither_threshold};
+use super::shading::calculate_dither_threshold;
 
 /// Where the mouth opens: on the snout's center line, just inside its front.
 pub(super) fn calculate_mouth_position(body_spine: &[CurvePoint]) -> [f64; 2] {
@@ -61,8 +61,9 @@ pub(super) fn paint_mouth(
     let mouth = [0, 1].map(|axis_index| {
         mouth_world[axis_index] - pose_center[axis_index] + frame_sizes[axis_index] / 2.0
     });
-    // The mouth sits on the nose, so its rim shows the spine's surface there.
-    let shade_rim = |pixel_position| {
+    // The mouth sits on the nose, so it shows the spine's surface there: the light
+    // ground on its rim and ink in its opening.
+    let shade_mouth = |print, pixel_position| {
         let nose_point = SurfacePoint {
             along_fraction: 0.0,
             lateral_fraction: 0.0,
@@ -71,8 +72,8 @@ pub(super) fn paint_mouth(
             dither_threshold: calculate_dither_threshold(pixel_position),
         };
         koi_coat
-            .paint(Print::GroundLight, &nose_point)
-            .expect("the light ground covers every point")
+            .paint(print, &nose_point)
+            .expect("the light ground and ink cover every point")
             .shade_ramp[0]
     };
     let frame_width = pond_size.width_pixels() as usize;
@@ -86,12 +87,13 @@ pub(super) fn paint_mouth(
             let distance_pixels =
                 (pixel_x as f64 + 0.5 - mouth[0]).hypot(pixel_y as f64 + 0.5 - mouth[1]);
             if distance_pixels <= radius_pixels {
+                let print = if distance_pixels > radius_pixels - RIM_WIDTH_PIXELS {
+                    Print::GroundLight
+                } else {
+                    Print::Ink
+                };
                 rgba_pixels[pixel_y * frame_width + pixel_x] =
-                    if distance_pixels > radius_pixels - RIM_WIDTH_PIXELS {
-                        shade_rim([pixel_x as u32, pixel_y as u32])
-                    } else {
-                        OUTLINE_COLOR
-                    };
+                    shade_mouth(print, [pixel_x as u32, pixel_y as u32]);
             }
         }
     }

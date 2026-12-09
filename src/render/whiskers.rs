@@ -1,21 +1,27 @@
 //! The whiskers: short pixel lines angled forward from the snout.
 
-use crate::coat::WHITE_RAMP;
+use crate::coat::{KoiCoat, Print, SurfacePoint};
 use crate::pond::PondSize;
 
 use super::anatomy::KoiAnatomy;
 use super::curve::{CurvePoint, calculate_forward_direction};
+use super::shading::calculate_dither_threshold;
 
-/// Paint the whisker points. They fill only empty pixels and are painted before the
-/// outline, so they are outlined like the koi.
+/// Paint the whisker points in the coat's pale shades. They fill only empty pixels and
+/// are painted before the outline, so they are outlined like the koi.
 pub(super) fn paint_whiskers(
     pond_size: PondSize,
     rgba_pixels: &mut [[u8; 4]],
     whisker_points: &[[f64; 2]],
+    koi_coat: &KoiCoat,
     pose_center: [f64; 2],
 ) {
+    // A whisker is a line one pixel wide.
+    const WHISKER_HALF_WIDTH_PIXELS: f64 = 0.5;
+    // The points run from root to tip, one whisker after the other.
+    let whisker_length_pixels = whisker_points.len() / 2;
     let frame_width = pond_size.width_pixels() as usize;
-    for whisker_point in whisker_points {
+    for (point_index, whisker_point) in whisker_points.iter().enumerate() {
         let pixel_x =
             (whisker_point[0] - pose_center[0] + f64::from(pond_size.width_pixels()) / 2.0).floor();
         let pixel_y = (whisker_point[1] - pose_center[1]
@@ -27,9 +33,21 @@ pub(super) fn paint_whiskers(
             continue;
         }
         let pixel_index = pixel_y as usize * frame_width + pixel_x as usize;
-        if rgba_pixels[pixel_index][3] == 0 {
-            rgba_pixels[pixel_index] = WHITE_RAMP[1];
+        if rgba_pixels[pixel_index][3] != 0 {
+            continue;
         }
+        let surface_point = SurfacePoint {
+            along_fraction: (point_index % whisker_length_pixels + 1) as f64
+                / whisker_length_pixels as f64,
+            lateral_fraction: 0.0,
+            length_pixels: whisker_length_pixels as f64,
+            half_width_pixels: WHISKER_HALF_WIDTH_PIXELS,
+            dither_threshold: calculate_dither_threshold([pixel_x as u32, pixel_y as u32]),
+        };
+        rgba_pixels[pixel_index] = koi_coat
+            .paint(Print::Pale, &surface_point)
+            .expect("the pale shades cover every point")
+            .shade_ramp[1];
     }
 }
 

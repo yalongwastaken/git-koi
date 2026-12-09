@@ -1,6 +1,5 @@
 //! Shared shading: the outline color, ordered dithering, shade ramps, and saturation.
 
-pub(super) const OUTLINE_COLOR: [u8; 4] = [24, 20, 37, 255];
 const DITHER_RANKS: [[u8; 4]; 4] = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
 
 pub(super) fn choose_shade(

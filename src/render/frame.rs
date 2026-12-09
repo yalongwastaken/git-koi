@@ -32,6 +32,7 @@ pub(super) fn render_pose(
     framing: Framing,
     lap: Option<&Lap>,
 ) -> KoiFrame {
+    let body_colors = koi_body.select_colors();
     let koi_coat = KoiCoat::new(koi_development, koi_body, |along_fraction| {
         calculate_body_half_width(along_fraction, koi_anatomy)
     });
@@ -77,7 +78,15 @@ pub(super) fn render_pose(
         &mut rgba_pixels,
         pose_center,
         measure_eye_bounds(&body_spine, koi_anatomy),
-        |sample_position, _| shade_eyes(&body_spine, sample_position, koi_anatomy),
+        |sample_position, pixel_position| {
+            shade_eyes(
+                &body_spine,
+                sample_position,
+                pixel_position,
+                koi_anatomy,
+                &koi_coat,
+            )
+        },
     );
     paint_mouth(
         pond_size,
@@ -94,14 +103,21 @@ pub(super) fn render_pose(
         .collect();
     let whisker_points =
         calculate_whisker_points(&body_spine, koi_anatomy, swim_pose.whisker_sway_radians);
-    paint_whiskers(pond_size, &mut rgba_pixels, &whisker_points, pose_center);
-    paint_outline(pond_size, &mut rgba_pixels);
+    paint_whiskers(
+        pond_size,
+        &mut rgba_pixels,
+        &whisker_points,
+        &koi_coat,
+        pose_center,
+    );
+    paint_outline(pond_size, &mut rgba_pixels, body_colors);
     if let Some(feeding_phase) = swim_pose.feeding_phase {
         paint_feeding(
             pond_size,
             &mut rgba_pixels,
             &body_spine,
             koi_anatomy,
+            body_colors,
             pose_center,
             feeding_phase,
         );
@@ -111,6 +127,7 @@ pub(super) fn render_pose(
             pond_size,
             &mut rgba_pixels,
             &fish_pixel_mask,
+            body_colors,
             swim_pose.depth,
         );
     }

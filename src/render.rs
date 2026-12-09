@@ -426,7 +426,6 @@ const EDGE_CLEARANCE_PIXELS: f64 = 1.5;
 #[cfg(test)]
 mod tests {
     use super::mouth::paint_mouth;
-    use super::shading::OUTLINE_COLOR;
     use super::*;
     use crate::coat::{KoiCoat, Print, SurfacePoint};
 
@@ -489,12 +488,13 @@ mod tests {
             KoiBody::Platinum,
         ] {
             let (open_mouth, rim_color) = paint_mouth_alone(koi_body, 1.0);
-            assert_eq!(center_pixel(&open_mouth), OUTLINE_COLOR);
+            let ink = koi_body.select_colors().ink;
+            assert_eq!(center_pixel(&open_mouth), ink);
             assert!(open_mouth.contains(&rim_color), "{koi_body:?}");
             assert!(
                 open_mouth
                     .iter()
-                    .all(|&pixel| pixel == [0; 4] || pixel == OUTLINE_COLOR || pixel == rim_color)
+                    .all(|&pixel| pixel == [0; 4] || pixel == ink || pixel == rim_color)
             );
         }
         let half_open = count_painted(&paint_mouth_alone(KoiBody::White, 0.5).0);

@@ -1,10 +1,12 @@
 //! The eyes: two dark strokes on the sides of the head, placed on the spine's surface
 //! inside its rim.
 
+use crate::coat::{KoiCoat, Print};
+
 use super::anatomy::KoiAnatomy;
 use super::body::is_on_spine_rim;
 use super::curve::{CurvePoint, measure_curve_bounds, sample_curve};
-use super::shading::OUTLINE_COLOR;
+use super::surface::locate_surface_point;
 
 const EYE_LATERAL_FRACTION: f64 = 0.55;
 
@@ -27,11 +29,13 @@ pub(super) fn measure_eye_bounds(
     measure_curve_bounds(&body_spine[first_index..=end_index])
 }
 
-/// The eyes' color, where a pixel falls on an eye.
+/// The eyes show ink where a pixel falls on an eye.
 pub(super) fn shade_eyes(
     body_spine: &[CurvePoint],
     sample_position: [f64; 2],
+    pixel_position: [u32; 2],
     koi_anatomy: &KoiAnatomy,
+    koi_coat: &KoiCoat,
 ) -> Option<[u8; 4]> {
     let spine_sample = sample_curve(body_spine, sample_position)?;
     let eye_half_span_fraction = 0.25 * koi_anatomy.eye_scale.sqrt();
@@ -42,7 +46,20 @@ pub(super) fn shade_eyes(
             .abs()
             < calculate_eye_half_thickness_pixels(koi_anatomy)
         && (lateral_fraction.abs() - EYE_LATERAL_FRACTION).abs() < eye_half_span_fraction;
-    is_on_eye.then_some(OUTLINE_COLOR)
+    if !is_on_eye {
+        return None;
+    }
+    let surface_point = locate_surface_point(
+        &spine_sample,
+        koi_anatomy.body_length_pixels,
+        pixel_position,
+    );
+    Some(
+        koi_coat
+            .paint(Print::Ink, &surface_point)
+            .expect("ink covers every point")
+            .shade_ramp[0],
+    )
 }
 
 fn calculate_eye_half_thickness_pixels(koi_anatomy: &KoiAnatomy) -> f64 {
