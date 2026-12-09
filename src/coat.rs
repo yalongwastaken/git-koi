@@ -562,6 +562,11 @@ impl KoiCoat {
         }
     }
 
+    /// The colors of the body this coat was built for.
+    pub(crate) fn body_colors(&self) -> &'static BodyColors {
+        self.body_colors
+    }
+
     /// The print at a point, or nothing where the print leaves the point bare.
     pub(crate) fn paint(&self, print: Print, surface_point: &SurfacePoint) -> Option<CoatPaint> {
         match print {

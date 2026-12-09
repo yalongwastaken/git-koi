@@ -33,7 +33,7 @@ mod surface;
 mod whiskers;
 
 use crate::behavior::Behavior;
-use crate::coat::KoiBody;
+use crate::coat::{KoiBody, KoiCoat};
 use crate::koi::KoiDevelopment;
 use crate::motion::{
     Course, STILL_POSE, SwimPose, calculate_stretched_swim_pose, calculate_swim_pose, frame_count,
@@ -42,7 +42,7 @@ use crate::motion::{
 use crate::pond::{Lap, PondSize};
 
 use anatomy::{KoiAnatomy, calculate_anatomy};
-use body::build_spine;
+use body::{build_spine, calculate_body_half_width};
 use curve::measure_curve_bounds;
 use fins::build_fins;
 use frame::{Framing, render_pose};
@@ -101,10 +101,10 @@ pub fn render_koi_in(
     koi_body: KoiBody,
 ) -> KoiFrame {
     let koi_anatomy = calculate_anatomy(koi_development.total_contributions);
+    let koi_coat = build_coat(koi_development, koi_body, &koi_anatomy);
     render_pose(
         pond_size,
-        koi_development,
-        koi_body,
+        &koi_coat,
         &koi_anatomy,
         &STILL_POSE,
         Framing::CenterOnKoi,
@@ -135,12 +135,11 @@ pub fn render_swim_frame(
 /// default pond it draws exactly what `render_swim_frame` draws. In a pond that is not
 /// square, laps follow the first of the day's tracks, as [`crate::pond`] draws them,
 /// that keeps the whole fish a clear pixel from every edge in every frame, or the
-/// circle when none does; a longer track makes a longer loop. The lap and any hover
-/// framing are worked out once, so drawing a whole loop through one `SwimLoop` is
-/// faster than calling `render_swim_frame` for each frame.
-pub struct SwimLoop<'a> {
-    koi_development: &'a KoiDevelopment,
-    koi_body: KoiBody,
+/// circle when none does; a longer track makes a longer loop. The coat, the lap, and
+/// any hover framing are worked out once, so drawing a whole loop through one
+/// `SwimLoop` is faster than calling `render_swim_frame` for each frame.
+pub struct SwimLoop {
+    koi_coat: KoiCoat,
     behavior: Behavior,
     pond_size: PondSize,
     koi_anatomy: KoiAnatomy,
@@ -148,15 +147,16 @@ pub struct SwimLoop<'a> {
     hover_fit: Option<HoverFit>,
 }
 
-impl<'a> SwimLoop<'a> {
+impl SwimLoop {
     /// Prepare the day's loop of a behavior in a pond of the given size.
     pub fn new(
-        koi_development: &'a KoiDevelopment,
+        koi_development: &KoiDevelopment,
         koi_body: KoiBody,
         behavior: Behavior,
         pond_size: PondSize,
     ) -> Self {
         let koi_anatomy = calculate_anatomy(koi_development.total_contributions);
+        let koi_coat = build_coat(koi_development, koi_body, &koi_anatomy);
         let body_length_pixels = koi_anatomy.body_length_pixels;
         let (lap, hover_fit) = match calculate_swim_pose(behavior, 0).course {
             Course::Lap { .. } => {
@@ -174,8 +174,7 @@ impl<'a> SwimLoop<'a> {
             ),
         };
         Self {
-            koi_development,
-            koi_body,
+            koi_coat,
             behavior,
             pond_size,
             koi_anatomy,
@@ -195,8 +194,7 @@ impl<'a> SwimLoop<'a> {
         let (swim_pose, pose_center) = self.calculate_pose_and_center(frame_index);
         render_pose(
             self.pond_size,
-            self.koi_development,
-            self.koi_body,
+            &self.koi_coat,
             &self.koi_anatomy,
             &swim_pose,
             Framing::At(pose_center),
@@ -231,6 +229,18 @@ struct HoverFit {
 struct HoverFrame {
     bounds: [[f64; 2]; 2],
     drift_pixels: [f64; 2],
+}
+
+/// The coat for a development and body, with its pigment areas measured on the body
+/// this anatomy draws.
+fn build_coat(
+    koi_development: &KoiDevelopment,
+    koi_body: KoiBody,
+    koi_anatomy: &KoiAnatomy,
+) -> KoiCoat {
+    KoiCoat::new(koi_development, koi_body, |along_fraction| {
+        calculate_body_half_width(along_fraction, koi_anatomy)
+    })
 }
 
 /// Frame a hovering loop: centered on everything the koi's curves and whiskers cover
@@ -427,17 +437,13 @@ const EDGE_CLEARANCE_PIXELS: f64 = 1.5;
 mod tests {
     use super::mouth::paint_mouth;
     use super::*;
-    use crate::coat::{KoiCoat, Print, SurfacePoint};
+    use crate::coat::{Print, SurfacePoint};
 
     /// Paint only the mouth on an empty canvas centered on it, with the rim color the
     /// coat paints at the nose.
     fn paint_mouth_alone(koi_body: KoiBody, mouth_opening: f64) -> (Vec<[u8; 4]>, [u8; 4]) {
         let koi_anatomy = calculate_anatomy(1_500);
-        let koi_coat = KoiCoat::new(
-            &develop_with_contributions(1_500),
-            koi_body,
-            |along_fraction| body::calculate_body_half_width(along_fraction, &koi_anatomy),
-        );
+        let koi_coat = build_coat(&develop_with_contributions(1_500), koi_body, &koi_anatomy);
         let body_spine = build_spine(&koi_anatomy, &STILL_POSE, None);
         let mut rgba_pixels = vec![[0; 4]; (FRAME_WIDTH_PIXELS * FRAME_HEIGHT_PIXELS) as usize];
         let mouth_position = calculate_mouth_position(&body_spine);

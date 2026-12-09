@@ -1,14 +1,13 @@
 //! One frame: the koi's parts painted in drawing order, from the fins at the back to
 //! the passes over the whole frame.
 
-use crate::coat::{KoiBody, KoiCoat};
-use crate::koi::KoiDevelopment;
+use crate::coat::KoiCoat;
 use crate::motion::SwimPose;
 use crate::pond::{Lap, PondSize};
 
 use super::KoiFrame;
 use super::anatomy::KoiAnatomy;
-use super::body::{build_spine, calculate_body_half_width, shade_body};
+use super::body::{build_spine, shade_body};
 use super::curve::measure_curve_bounds;
 use super::eyes::{measure_eye_bounds, shade_eyes};
 use super::fins::{build_fins, shade_fins};
@@ -25,17 +24,13 @@ pub(super) enum Framing {
 
 pub(super) fn render_pose(
     pond_size: PondSize,
-    koi_development: &KoiDevelopment,
-    koi_body: KoiBody,
+    koi_coat: &KoiCoat,
     koi_anatomy: &KoiAnatomy,
     swim_pose: &SwimPose,
     framing: Framing,
     lap: Option<&Lap>,
 ) -> KoiFrame {
-    let body_colors = koi_body.select_colors();
-    let koi_coat = KoiCoat::new(koi_development, koi_body, |along_fraction| {
-        calculate_body_half_width(along_fraction, koi_anatomy)
-    });
+    let body_colors = koi_coat.body_colors();
     let body_spine = build_spine(koi_anatomy, swim_pose, lap);
     let fin_curves = build_fins(&body_spine, koi_anatomy, swim_pose);
     let [min_corner, max_corner] =
@@ -55,7 +50,7 @@ pub(super) fn render_pose(
         pose_center,
         measure_curve_bounds(fin_curves.iter().flatten()),
         |sample_position, pixel_position| {
-            shade_fins(&fin_curves, sample_position, pixel_position, &koi_coat)
+            shade_fins(&fin_curves, sample_position, pixel_position, koi_coat)
         },
     );
     paint_part(
@@ -69,7 +64,7 @@ pub(super) fn render_pose(
                 sample_position,
                 pixel_position,
                 koi_anatomy,
-                &koi_coat,
+                koi_coat,
             )
         },
     );
@@ -84,7 +79,7 @@ pub(super) fn render_pose(
                 sample_position,
                 pixel_position,
                 koi_anatomy,
-                &koi_coat,
+                koi_coat,
             )
         },
     );
@@ -93,7 +88,7 @@ pub(super) fn render_pose(
         &mut rgba_pixels,
         &body_spine,
         koi_anatomy,
-        &koi_coat,
+        koi_coat,
         pose_center,
         swim_pose.mouth_opening,
     );
@@ -107,7 +102,7 @@ pub(super) fn render_pose(
         pond_size,
         &mut rgba_pixels,
         &whisker_points,
-        &koi_coat,
+        koi_coat,
         pose_center,
     );
     paint_outline(pond_size, &mut rgba_pixels, body_colors);

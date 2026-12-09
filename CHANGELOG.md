@@ -33,6 +33,9 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   marks are unchanged (#110).
 - `git-koi render` prints nothing when it succeeds. The line it printed named
   the behavior, date, and body, which `preview.html` already shows (#43).
+- `git-koi render` is about three times faster, and so is drawing a loop through
+  `render::SwimLoop`: the coat is worked out once per loop instead of once per
+  frame (#79).
 
 ### Fixed
 
