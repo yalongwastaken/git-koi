@@ -357,7 +357,7 @@ fn build_index_header(identity_seed: u64) -> String {
         explicit language shares with their GitHub colors, explicit growth totals, and\n\
         explicit streaks. Growth samples show normal colors and no streak fins.\n\n\
         Regenerate with the command in the\n\
-        [repository README](../README.md#koi-library).\n\n\
+        [contributing guide](../CONTRIBUTING.md#reviewing-rendering-changes).\n\n\
         In the mix and body overviews, columns follow the contribution totals below,\n\
         from left to right, and rows follow the mix or body order. These are samples of\n\
         continuous growth. The markings overview follows the streak marking sections in\n\
