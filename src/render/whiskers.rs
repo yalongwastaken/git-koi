@@ -6,6 +6,7 @@ use crate::pond::PondSize;
 use super::anatomy::KoiAnatomy;
 use super::curve::{CurvePoint, calculate_forward_direction};
 use super::shading::calculate_dither_threshold;
+use super::view::FrameView;
 
 /// Paint the whisker points in the coat's pale shades. They fill only empty pixels and
 /// are painted before the outline, so they are outlined like the koi.
@@ -14,7 +15,7 @@ pub(super) fn paint_whiskers(
     rgba_pixels: &mut [[u8; 4]],
     whisker_points: &[[f64; 2]],
     koi_coat: &KoiCoat,
-    pose_center: [f64; 2],
+    frame_view: FrameView,
 ) {
     // A whisker is a line one pixel wide.
     const WHISKER_HALF_WIDTH_PIXELS: f64 = 0.5;
@@ -22,11 +23,9 @@ pub(super) fn paint_whiskers(
     let whisker_length_pixels = whisker_points.len() / 2;
     let frame_width = pond_size.width_pixels() as usize;
     for (point_index, whisker_point) in whisker_points.iter().enumerate() {
-        let pixel_x =
-            (whisker_point[0] - pose_center[0] + f64::from(pond_size.width_pixels()) / 2.0).floor();
-        let pixel_y = (whisker_point[1] - pose_center[1]
-            + f64::from(pond_size.height_pixels()) / 2.0)
-            .floor();
+        let [pixel_x, pixel_y] = frame_view
+            .calculate_frame_position(*whisker_point)
+            .map(f64::floor);
         if !(0.0..f64::from(pond_size.width_pixels())).contains(&pixel_x)
             || !(0.0..f64::from(pond_size.height_pixels())).contains(&pixel_y)
         {

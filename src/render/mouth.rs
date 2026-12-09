@@ -6,6 +6,7 @@ use crate::pond::PondSize;
 use super::anatomy::{KoiAnatomy, interpolate};
 use super::curve::{CurvePoint, calculate_forward_direction};
 use super::shading::calculate_dither_threshold;
+use super::view::FrameView;
 
 /// Where the mouth opens: on the snout's center line, just inside its front.
 pub(super) fn calculate_mouth_position(body_spine: &[CurvePoint]) -> [f64; 2] {
@@ -46,21 +47,15 @@ pub(super) fn paint_mouth(
     body_spine: &[CurvePoint],
     koi_anatomy: &KoiAnatomy,
     koi_coat: &KoiCoat,
-    pose_center: [f64; 2],
+    frame_view: FrameView,
     mouth_opening: f64,
 ) {
     const RIM_WIDTH_PIXELS: f64 = 0.9;
     let Some(radius_pixels) = calculate_mouth_radius(body_spine, mouth_opening) else {
         return;
     };
-    let mouth_world = calculate_mouth_position(body_spine);
-    let frame_sizes = [
-        f64::from(pond_size.width_pixels()),
-        f64::from(pond_size.height_pixels()),
-    ];
-    let mouth = [0, 1].map(|axis_index| {
-        mouth_world[axis_index] - pose_center[axis_index] + frame_sizes[axis_index] / 2.0
-    });
+    let mouth_frame_position =
+        frame_view.calculate_frame_position(calculate_mouth_position(body_spine));
     // The mouth sits on the nose, so it shows the spine's surface there: the light
     // ground on its rim and ink in its opening.
     let shade_mouth = |print, pixel_position| {
@@ -77,15 +72,15 @@ pub(super) fn paint_mouth(
             .shade_ramp[0]
     };
     let frame_width = pond_size.width_pixels() as usize;
-    let first_y = (mouth[1] - radius_pixels).floor().max(0.0) as usize;
-    let last_y =
-        ((mouth[1] + radius_pixels).ceil() as usize).min(pond_size.height_pixels() as usize - 1);
-    let first_x = (mouth[0] - radius_pixels).floor().max(0.0) as usize;
-    let last_x = ((mouth[0] + radius_pixels).ceil() as usize).min(frame_width - 1);
+    let first_y = (mouth_frame_position[1] - radius_pixels).floor().max(0.0) as usize;
+    let last_y = ((mouth_frame_position[1] + radius_pixels).ceil() as usize)
+        .min(pond_size.height_pixels() as usize - 1);
+    let first_x = (mouth_frame_position[0] - radius_pixels).floor().max(0.0) as usize;
+    let last_x = ((mouth_frame_position[0] + radius_pixels).ceil() as usize).min(frame_width - 1);
     for pixel_y in first_y..=last_y {
         for pixel_x in first_x..=last_x {
-            let distance_pixels =
-                (pixel_x as f64 + 0.5 - mouth[0]).hypot(pixel_y as f64 + 0.5 - mouth[1]);
+            let distance_pixels = (pixel_x as f64 + 0.5 - mouth_frame_position[0])
+                .hypot(pixel_y as f64 + 0.5 - mouth_frame_position[1]);
             if distance_pixels <= radius_pixels {
                 let print = if distance_pixels > radius_pixels - RIM_WIDTH_PIXELS {
                     Print::GroundLight

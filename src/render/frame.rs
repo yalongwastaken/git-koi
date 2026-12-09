@@ -13,6 +13,7 @@ use super::eyes::{measure_eye_bounds, shade_eyes};
 use super::fins::{build_fins, shade_fins};
 use super::mouth::paint_mouth;
 use super::passes::{paint_depth, paint_feeding, paint_outline};
+use super::view::FrameView;
 use super::whiskers::{calculate_whisker_points, paint_whiskers};
 
 /// Where the view is centered: on the koi itself for the still image, or at a point
@@ -42,12 +43,13 @@ pub(super) fn render_pose(
         ],
         Framing::At(pose_center) => pose_center,
     };
+    let frame_view = FrameView::new(pond_size, pose_center);
     // The parts in drawing order, from the back: each covers what is drawn before it.
     let mut rgba_pixels = vec![[0; 4]; pond_size.pixel_count()];
     paint_part(
         pond_size,
         &mut rgba_pixels,
-        pose_center,
+        frame_view,
         measure_curve_bounds(fin_curves.iter().flatten()),
         |sample_position, pixel_position| {
             shade_fins(&fin_curves, sample_position, pixel_position, koi_coat)
@@ -56,7 +58,7 @@ pub(super) fn render_pose(
     paint_part(
         pond_size,
         &mut rgba_pixels,
-        pose_center,
+        frame_view,
         measure_curve_bounds(&body_spine),
         |sample_position, pixel_position| {
             shade_body(
@@ -71,7 +73,7 @@ pub(super) fn render_pose(
     paint_part(
         pond_size,
         &mut rgba_pixels,
-        pose_center,
+        frame_view,
         measure_eye_bounds(&body_spine, koi_anatomy),
         |sample_position, pixel_position| {
             shade_eyes(
@@ -89,7 +91,7 @@ pub(super) fn render_pose(
         &body_spine,
         koi_anatomy,
         koi_coat,
-        pose_center,
+        frame_view,
         swim_pose.mouth_opening,
     );
     let fish_pixel_mask: Vec<bool> = rgba_pixels
@@ -103,7 +105,7 @@ pub(super) fn render_pose(
         &mut rgba_pixels,
         &whisker_points,
         koi_coat,
-        pose_center,
+        frame_view,
     );
     paint_outline(pond_size, &mut rgba_pixels, body_colors);
     if let Some(feeding_phase) = swim_pose.feeding_phase {
@@ -113,7 +115,7 @@ pub(super) fn render_pose(
             &body_spine,
             koi_anatomy,
             body_colors,
-            pose_center,
+            frame_view,
             feeding_phase,
         );
     }
@@ -137,19 +139,14 @@ pub(super) fn render_pose(
 fn paint_part(
     pond_size: PondSize,
     rgba_pixels: &mut [[u8; 4]],
-    pose_center: [f64; 2],
+    frame_view: FrameView,
     [min_corner, max_corner]: [[f64; 2]; 2],
     shade_part: impl Fn([f64; 2], [u32; 2]) -> Option<[u8; 4]>,
 ) {
     let frame_width = pond_size.width_pixels() as usize;
     for pixel_y in 0..pond_size.height_pixels() {
         for pixel_x in 0..pond_size.width_pixels() {
-            let sample_position = [
-                f64::from(pixel_x) + 0.5 - f64::from(pond_size.width_pixels()) / 2.0
-                    + pose_center[0],
-                f64::from(pixel_y) + 0.5 - f64::from(pond_size.height_pixels()) / 2.0
-                    + pose_center[1],
-            ];
+            let sample_position = frame_view.calculate_sample_position([pixel_x, pixel_y]);
             // Nothing outside the part's bounds can be covered, so skip sampling it.
             let is_inside_bounds = (0..2).all(|axis_index| {
                 (min_corner[axis_index]..=max_corner[axis_index])

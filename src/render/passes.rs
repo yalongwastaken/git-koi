@@ -9,6 +9,7 @@ use super::anatomy::{KoiAnatomy, interpolate};
 use super::curve::{CurvePoint, calculate_forward_direction};
 use super::mouth::calculate_mouth_position;
 use super::shading::calculate_dither_threshold;
+use super::view::FrameView;
 
 /// Surface feeding: ripple rings spreading from the mouth and food pellets drifting in
 /// to it, drawn on the water around the koi. Where the frame edge leaves too little
@@ -19,7 +20,7 @@ pub(super) fn paint_feeding(
     body_spine: &[CurvePoint],
     koi_anatomy: &KoiAnatomy,
     body_colors: &BodyColors,
-    pose_center: [f64; 2],
+    frame_view: FrameView,
     feeding_phase: f64,
 ) {
     // A clear pixel between the extras and the frame edge, plus rounding.
@@ -28,13 +29,16 @@ pub(super) fn paint_feeding(
         f64::from(pond_size.width_pixels()),
         f64::from(pond_size.height_pixels()),
     ];
-    let mouth_world = calculate_mouth_position(body_spine);
-    let mouth = [0, 1].map(|axis_index| {
-        mouth_world[axis_index] - pose_center[axis_index] + frame_sizes[axis_index] / 2.0
-    });
+    let mouth_frame_position =
+        frame_view.calculate_frame_position(calculate_mouth_position(body_spine));
     let room = [0, 1].map(|axis_index| {
-        (mouth[axis_index] - EDGE_MARGIN_PIXELS)
-            .min(frame_sizes[axis_index] - 1.0 - EDGE_MARGIN_PIXELS - mouth[axis_index])
+        (mouth_frame_position[axis_index] - EDGE_MARGIN_PIXELS)
+            .min(
+                frame_sizes[axis_index]
+                    - 1.0
+                    - EDGE_MARGIN_PIXELS
+                    - mouth_frame_position[axis_index],
+            )
             .max(0.0)
     });
     let forward_direction = calculate_forward_direction(body_spine, 0);
@@ -52,7 +56,7 @@ pub(super) fn paint_feeding(
         }
     };
     paint_feeding_rings(
-        mouth,
+        mouth_frame_position,
         room,
         koi_anatomy.body_length_pixels,
         body_colors.pale,
@@ -60,7 +64,7 @@ pub(super) fn paint_feeding(
         &mut paint_water,
     );
     paint_feeding_pellets(
-        mouth,
+        mouth_frame_position,
         room,
         forward_direction,
         body_colors.pellet,

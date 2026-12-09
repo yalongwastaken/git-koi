@@ -30,6 +30,7 @@ mod mouth;
 mod passes;
 mod shading;
 mod surface;
+mod view;
 mod whiskers;
 
 use crate::behavior::Behavior;
@@ -436,6 +437,7 @@ const EDGE_CLEARANCE_PIXELS: f64 = 1.5;
 #[cfg(test)]
 mod tests {
     use super::mouth::paint_mouth;
+    use super::view::FrameView;
     use super::*;
     use crate::coat::{Print, SurfacePoint};
 
@@ -453,7 +455,7 @@ mod tests {
             &body_spine,
             &koi_anatomy,
             &koi_coat,
-            mouth_position,
+            FrameView::new(PondSize::default(), mouth_position),
             mouth_opening,
         );
         let nose_point = SurfacePoint {
@@ -550,10 +552,7 @@ mod tests {
         let [min_corner, max_corner] =
             measure_drawn_bounds(&swim_loop.koi_anatomy, &swim_pose, Some(&swim_loop.lap));
         let pond_size = swim_loop.pond_size;
-        let pond_sides = [
-            f64::from(pond_size.width_pixels()),
-            f64::from(pond_size.height_pixels()),
-        ];
+        let frame_view = FrameView::new(pond_size, pose_center);
         let koi_frame = swim_loop.render_frame(frame_index);
         for (pixel_index, pixel_channels) in koi_frame.rgba_pixels.iter().enumerate() {
             if pixel_channels[3] == 0 {
@@ -563,10 +562,7 @@ mod tests {
                 pixel_index as u32 % pond_size.width_pixels(),
                 pixel_index as u32 / pond_size.width_pixels(),
             ];
-            let pixel_center = [0, 1].map(|axis_index| {
-                f64::from(pixel_position[axis_index]) + 0.5 - pond_sides[axis_index] / 2.0
-                    + pose_center[axis_index]
-            });
+            let pixel_center = frame_view.calculate_sample_position(pixel_position);
             assert!(
                 (0..2).all(|axis_index| {
                     min_corner[axis_index] - OUTLINE_REACH_PIXELS <= pixel_center[axis_index]
@@ -649,6 +645,42 @@ mod tests {
                 SwimLoop::new(&koi_development, KoiBody::default(), behavior, pond_size);
             for frame_index in choose_revealing_frames(&swim_loop) {
                 assert_painted_within_drawn_bounds(&swim_loop, frame_index);
+            }
+        }
+    }
+
+    #[test]
+    fn a_pixels_sample_position_lands_back_on_that_pixels_center() {
+        // Far below a pixel, and far above the rounding of positions this size.
+        const ROUNDING_TOLERANCE_PIXELS: f64 = 1e-9;
+        let wide_pond_size: PondSize = "768x256".parse().unwrap();
+        let rounding_pose_center = [60.373789215941486, -48.62621078405852];
+        let pond_sizes_and_pose_centers = [
+            (PondSize::default(), [0.0, 0.0]),
+            (PondSize::default(), rounding_pose_center),
+            (wide_pond_size, [0.0, 0.0]),
+            (wide_pond_size, rounding_pose_center),
+        ];
+        for (pond_size, pose_center) in pond_sizes_and_pose_centers {
+            let frame_view = FrameView::new(pond_size, pose_center);
+            for pixel_index in 0..pond_size.pixel_count() as u32 {
+                let pixel_position = [
+                    pixel_index % pond_size.width_pixels(),
+                    pixel_index / pond_size.width_pixels(),
+                ];
+                let frame_position = frame_view
+                    .calculate_frame_position(frame_view.calculate_sample_position(pixel_position));
+                let landing_error_pixels = [0, 1].map(|axis_index| {
+                    (frame_position[axis_index] - (f64::from(pixel_position[axis_index]) + 0.5))
+                        .abs()
+                });
+                assert!(
+                    landing_error_pixels
+                        .iter()
+                        .all(|&error_pixels| error_pixels < ROUNDING_TOLERANCE_PIXELS),
+                    "pixel {pixel_position:?} in {pond_size} centered on {pose_center:?} came back at \
+                     {frame_position:?}"
+                );
             }
         }
     }
