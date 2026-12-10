@@ -1,6 +1,6 @@
 use std::ffi::OsString;
 use std::io::{self, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 use std::{env, fs};
@@ -39,7 +39,7 @@ square the koi swims a new track each day, and a longer track makes a longer loo
 native pixel becomes N pixels on each side, {default_export_scale} unless --scale gives {min_export_scale} through {max_export_scale}. A
 GIF's weight grows with its area and length, and phones may not play a heavy one: for a
 wide pond, try --size 768x256 --scale 1.
-The options may come in any order. The files are replaced only after all of them render.
+The options may come in any order. The files are replaced only after all of them are written.
 Render prints nothing on success; errors go to stderr and exit 1; invalid usage exits 2.
 Examples: git-koi collect octocat --output snapshot.json
           git-koi render snapshot.json --output-dir koi --body asagi
@@ -173,13 +173,16 @@ fn run_collect(login: &str, output_path: Option<&Path>) -> ExitCode {
 
 fn run_render(snapshot_path: &Path, render_options: RenderOptions) -> ExitCode {
     let output_directory = render_options.output_directory;
-    let render_result = render_day(snapshot_path, &render_options).and_then(|output_files| {
+    let render_result = render_day(snapshot_path, &render_options).and_then(|rendered_files| {
         fs::create_dir_all(output_directory)
             .map_err(|create_error| format!("{}: {create_error}", output_directory.display()))?;
-        for (file_name, file_bytes) in output_files {
-            replace_file(&output_directory.join(file_name), &file_bytes)?;
-        }
-        Ok(())
+        let output_files: Vec<(PathBuf, &[u8])> = rendered_files
+            .iter()
+            .map(|(file_name, file_bytes)| {
+                (output_directory.join(file_name), file_bytes.as_slice())
+            })
+            .collect();
+        replace_files(&output_files)
     });
     match render_result {
         Ok(()) => ExitCode::SUCCESS,
@@ -321,21 +324,43 @@ fn write_snapshot(snapshot_json: &str, output_path: Option<&Path>) -> Result<(),
             .write_all(snapshot_json.as_bytes())
             .map_err(|write_error| format!("standard output: {write_error}"));
     };
-    replace_file(output_path, snapshot_json.as_bytes())
+    replace_files(&[(output_path.to_path_buf(), snapshot_json.as_bytes())])
 }
 
-/// Replace the file through a sibling temporary file named after it, so a failed write
-/// never leaves a partial file in place.
-fn replace_file(output_path: &Path, file_bytes: &[u8]) -> Result<(), String> {
-    let mut temporary_name = output_path.file_name().unwrap_or_default().to_owned();
-    temporary_name.push(".tmp");
-    let temporary_path = output_path.with_file_name(temporary_name);
-    fs::write(&temporary_path, file_bytes)
-        .and_then(|()| fs::rename(&temporary_path, output_path))
-        .map_err(|write_error| {
-            let _ = fs::remove_file(&temporary_path);
-            format!("{}: {write_error}", output_path.display())
+/// Replace the files through sibling temporary files named after them, writing every
+/// file before replacing any, so a failed write replaces nothing and leaves no
+/// temporary file. A rename can still fail after every write succeeded; the files
+/// renamed before it stay replaced.
+fn replace_files(output_files: &[(PathBuf, &[u8])]) -> Result<(), String> {
+    let temporary_paths: Vec<PathBuf> = output_files
+        .iter()
+        .map(|(output_path, _)| {
+            let mut temporary_name = output_path.file_name().unwrap_or_default().to_owned();
+            temporary_name.push(".tmp");
+            output_path.with_file_name(temporary_name)
         })
+        .collect();
+    for (file_index, (output_path, file_bytes)) in output_files.iter().enumerate() {
+        if let Err(write_error) = fs::write(&temporary_paths[file_index], file_bytes) {
+            remove_temporary_files(&temporary_paths[..=file_index]);
+            return Err(format!("{}: {write_error}", output_path.display()));
+        }
+    }
+    for (file_index, (output_path, _)) in output_files.iter().enumerate() {
+        if let Err(rename_error) = fs::rename(&temporary_paths[file_index], output_path) {
+            remove_temporary_files(&temporary_paths[file_index..]);
+            return Err(format!("{}: {rename_error}", output_path.display()));
+        }
+    }
+    Ok(())
+}
+
+/// Remove temporary files left by a failed replacement; one that cannot be removed is
+/// left, since the replacement's own error is the one to report.
+fn remove_temporary_files(temporary_paths: &[PathBuf]) {
+    for temporary_path in temporary_paths {
+        let _ = fs::remove_file(temporary_path);
+    }
 }
 
 #[cfg(test)]

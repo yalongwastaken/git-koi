@@ -155,29 +155,47 @@ fn the_size_and_scale_options_draw_the_days_pond_in_any_order() {
 
 #[test]
 fn a_failed_render_exits_one_and_keeps_the_previous_files() {
-    let output_directory = fresh_directory("render-failure");
-    for file_name in ["koi.gif", "koi.png", "preview.html"] {
-        fs::write(
-            output_directory.join(file_name),
-            format!("previous {file_name}"),
-        )
-        .unwrap();
-    }
-    let command_output = run_git_koi(&[
-        "render",
-        concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/account.json"),
-        "--output-dir",
-        output_directory.to_str().unwrap(),
-    ]);
-    assert_eq!(command_output.status.code(), Some(1));
-    assert!(String::from_utf8_lossy(&command_output.stderr).starts_with("git-koi: "));
-    for file_name in ["koi.gif", "koi.png", "preview.html"] {
+    const OUTPUT_FILE_NAMES: [&str; 4] = ["koi.gif", "koi.png", "preview.html", "koi-line.txt"];
+    let unrenderable_snapshot_directory = fresh_directory("render-failure-snapshot");
+    let unwritable_second_file_directory = fresh_directory("render-failure-second-file");
+    // A directory holds the name of koi.png's temporary file, so writing it fails.
+    fs::create_dir(unwritable_second_file_directory.join("koi.png.tmp")).unwrap();
+    let failing_renders = [
+        (
+            unrenderable_snapshot_directory,
+            concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/account.json"),
+        ),
+        (unwritable_second_file_directory, HISTORY_FIXTURE),
+    ];
+    for (output_directory, snapshot_path) in failing_renders {
+        for file_name in OUTPUT_FILE_NAMES {
+            fs::write(
+                output_directory.join(file_name),
+                format!("previous {file_name}"),
+            )
+            .unwrap();
+        }
+        let entry_count_before_render = fs::read_dir(&output_directory).unwrap().count();
+        let command_output = run_git_koi(&[
+            "render",
+            snapshot_path,
+            "--output-dir",
+            output_directory.to_str().unwrap(),
+        ]);
+        assert_eq!(command_output.status.code(), Some(1));
+        assert!(String::from_utf8_lossy(&command_output.stderr).starts_with("git-koi: "));
+        for file_name in OUTPUT_FILE_NAMES {
+            let file_bytes = fs::read(output_directory.join(file_name)).unwrap();
+            assert!(
+                file_bytes == format!("previous {file_name}").as_bytes(),
+                "{file_name} was replaced"
+            );
+        }
         assert_eq!(
-            fs::read_to_string(output_directory.join(file_name)).unwrap(),
-            format!("previous {file_name}")
+            fs::read_dir(&output_directory).unwrap().count(),
+            entry_count_before_render
         );
     }
-    assert_eq!(fs::read_dir(&output_directory).unwrap().count(), 3);
 }
 
 #[test]

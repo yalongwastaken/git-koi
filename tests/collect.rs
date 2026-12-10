@@ -341,7 +341,7 @@ fn collection_failure_exits_one_and_keeps_the_previous_snapshot() {
         fs::read_to_string(&output_path).unwrap(),
         "previous snapshot\n"
     );
-    assert!(!output_path.with_extension("tmp").exists());
+    assert!(!output_path.with_file_name("snapshot.json.tmp").exists());
 }
 
 /// Answers queries the way GitHub does for a small synthetic account and records

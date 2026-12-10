@@ -57,6 +57,9 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - When GitHub's contribution calendar leaves out a day or reports one twice,
   `git-koi collect` says so and asks to try again, instead of naming a repair
   only the author of a snapshot file can make (#56).
+- A `git-koi render` that fails while writing its files, on a full disk for
+  example, keeps every previous file instead of leaving the new GIF beside the
+  old still and preview (#77).
 
 ### Security
 
