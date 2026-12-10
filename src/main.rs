@@ -12,7 +12,7 @@ use git_koi::collect::{GhCli, collect_account_snapshot};
 use git_koi::history::AccountSnapshot;
 use git_koi::koi::{KoiDevelopment, RecentStreak, derive_koi_development};
 use git_koi::output::{
-    ExportScale, encode_gif_scaled, encode_png_scaled, encode_sized_preview_html,
+    ExportScale, encode_gif_scaled, encode_png_scaled, encode_preview_html_scaled,
 };
 use git_koi::pond::PondSize;
 use git_koi::render::{KoiFrame, SwimLoop, render_koi_in};
@@ -217,7 +217,7 @@ fn render_day(
     let gif_bytes = encode_gif_scaled(&swim_frames, export_scale)
         .map_err(|encoding_error| encoding_error.to_string())?;
     let png_bytes = encode_png_scaled(
-        &render_koi_in(pond_size, &koi_development, koi_body),
+        &render_koi_in(&koi_development, koi_body, pond_size),
         export_scale,
     )
     .map_err(|encoding_error| encoding_error.to_string())?;
@@ -230,11 +230,7 @@ fn render_day(
     if pond_size != PondSize::default() {
         caption.push_str(&format!(", {pond_size} pond"));
     }
-    let preview_html = encode_sized_preview_html(
-        &caption,
-        pond_size.width_pixels() * export_scale.pixels_per_native_pixel(),
-        pond_size.height_pixels() * export_scale.pixels_per_native_pixel(),
-    );
+    let preview_html = encode_preview_html_scaled(&caption, pond_size, export_scale);
     let koi_line = compose_koi_line(behavior, &koi_development);
     Ok([
         ("koi.gif", gif_bytes),

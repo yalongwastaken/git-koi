@@ -92,14 +92,14 @@ impl KoiFrame {
 /// observation date. Identical inputs produce identical pixels without I/O, clock
 /// reads, or input mutation.
 pub fn render_koi(koi_development: &KoiDevelopment, koi_body: KoiBody) -> KoiFrame {
-    render_koi_in(PondSize::default(), koi_development, koi_body)
+    render_koi_in(koi_development, koi_body, PondSize::default())
 }
 
 /// Render the koi as `render_koi` does, centered in a pond of the given size.
 pub fn render_koi_in(
-    pond_size: PondSize,
     koi_development: &KoiDevelopment,
     koi_body: KoiBody,
+    pond_size: PondSize,
 ) -> KoiFrame {
     let koi_anatomy = calculate_anatomy(koi_development.total_contributions);
     let koi_coat = build_coat(koi_development, koi_body, &koi_anatomy);

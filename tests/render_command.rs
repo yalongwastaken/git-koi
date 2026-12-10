@@ -143,7 +143,7 @@ fn the_size_and_scale_options_draw_the_days_pond_in_any_order() {
     assert_eq!(
         fs::read(output_directory.join("koi.png")).unwrap(),
         encode_png_scaled(
-            &render_koi_in(pond_size, &koi_development, KoiBody::Asagi),
+            &render_koi_in(&koi_development, KoiBody::Asagi, pond_size),
             ExportScale::new(1).unwrap()
         )
         .unwrap()

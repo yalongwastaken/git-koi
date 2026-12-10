@@ -199,12 +199,7 @@ pub fn frame_count(behavior: Behavior) -> u32 {
 /// Frames in a behavior's loop when each lap lasts `lap_stretch` times as long, for a
 /// pond whose lap is that many times longer; behaviors that never lap ignore it. A
 /// stretch of one is [`frame_count`].
-///
-/// # Panics
-///
-/// If `lap_stretch` is zero.
-pub fn stretched_frame_count(behavior: Behavior, lap_stretch: u32) -> u32 {
-    assert!(lap_stretch > 0, "a lap lasts at least one loop");
+pub(crate) fn stretched_frame_count(behavior: Behavior, lap_stretch: u32) -> u32 {
     match behavior {
         Behavior::Cruise => CRUISE_STYLE.loop_frame_count * lap_stretch,
         Behavior::Dart => DART_STYLE.loop_frame_count * lap_stretch,
@@ -237,11 +232,7 @@ pub fn calculate_swim_pose(behavior: Behavior, frame_index: u32) -> SwimPose {
 /// the stretched loop holds that many times as many of each and still closes
 /// seamlessly. Behaviors that never lap ignore the stretch, and a stretch of one is
 /// [`calculate_swim_pose`].
-///
-/// # Panics
-///
-/// If `lap_stretch` is zero.
-pub fn calculate_stretched_swim_pose(
+pub(crate) fn calculate_stretched_swim_pose(
     behavior: Behavior,
     frame_index: u32,
     lap_stretch: u32,

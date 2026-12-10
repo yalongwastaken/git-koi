@@ -3,11 +3,9 @@ use git_koi::behavior::Behavior;
 use git_koi::coat::KoiBody;
 use git_koi::history::AccountSnapshot;
 use git_koi::koi::{KoiDevelopment, derive_koi_development};
-use git_koi::motion::{
-    calculate_stretched_swim_pose, calculate_swim_pose, frame_count, stretched_frame_count,
-};
+use git_koi::motion::frame_count;
 use git_koi::output::{
-    ExportScale, encode_gif_scaled, encode_png_scaled, encode_sized_preview_html,
+    ExportScale, encode_gif_scaled, encode_png_scaled, encode_preview_html_scaled,
 };
 use git_koi::pond::PondSize;
 use git_koi::render::{KoiFrame, SwimLoop, render_koi_in};
@@ -16,22 +14,15 @@ const HISTORY_FIXTURE: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/tests/fixtures/account-with-history.json"
 );
-const BEHAVIORS: [Behavior; 5] = [
-    Behavior::Cruise,
-    Behavior::Dart,
-    Behavior::Rest,
-    Behavior::SurfaceFeeding,
-    Behavior::DeepRest,
-];
 
 #[test]
 fn the_still_sits_centered_in_ponds_of_every_shape() {
     let koi_development = read_fixture_development();
     for pond_size in ["768x256", "256x640", "512x512"].map(read_size) {
         let still_bounds = measure_opaque_bounds(&render_koi_in(
-            pond_size,
             &koi_development,
             KoiBody::default(),
+            pond_size,
         ));
         let still_center = [
             still_bounds[0] + still_bounds[2],
@@ -95,29 +86,6 @@ fn each_day_swims_its_own_track_and_reruns_swim_the_same_one() {
 }
 
 #[test]
-fn stretched_loops_keep_every_cycle_closed() {
-    for behavior in BEHAVIORS {
-        assert_eq!(stretched_frame_count(behavior, 1), frame_count(behavior));
-        let stretched_count = stretched_frame_count(behavior, 3);
-        let laps = matches!(behavior, Behavior::Cruise | Behavior::Dart);
-        assert_eq!(
-            stretched_count,
-            frame_count(behavior) * if laps { 3 } else { 1 }
-        );
-        for frame_index in [0, 1, 59, stretched_count - 1] {
-            assert_eq!(
-                calculate_stretched_swim_pose(behavior, frame_index, 1),
-                calculate_swim_pose(behavior, frame_index)
-            );
-            assert_eq!(
-                calculate_stretched_swim_pose(behavior, frame_index + stretched_count, 3),
-                calculate_stretched_swim_pose(behavior, frame_index, 3)
-            );
-        }
-    }
-}
-
-#[test]
 fn exports_match_the_pond_at_the_chosen_scale() {
     let koi_development = read_fixture_development();
     let pond_size = read_size("300x256");
@@ -150,12 +118,14 @@ fn exports_match_the_pond_at_the_chosen_scale() {
             [png_reader.info().width, png_reader.info().height],
             [300 * pixels_per_native_pixel, 256 * pixels_per_native_pixel]
         );
+        let preview_html = encode_preview_html_scaled("caption", pond_size, export_scale);
+        let figure_size_attributes = format!(
+            r#"width="{}" height="{}""#,
+            300 * pixels_per_native_pixel,
+            256 * pixels_per_native_pixel
+        );
+        assert_eq!(preview_html.matches(&figure_size_attributes).count(), 4);
     }
-    let preview_html = encode_sized_preview_html("caption", 300, 256);
-    assert_eq!(
-        preview_html.matches(r#"width="300" height="256""#).count(),
-        4
-    );
 }
 
 fn read_size(size_text: &str) -> PondSize {

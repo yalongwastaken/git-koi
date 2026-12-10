@@ -224,12 +224,20 @@ const PREVIEW_FIGURES: &str = r#"<figure><img src="koi.gif" width="{WIDTH}" heig
 /// light and dark page colors under the given caption. It draws nothing itself and loads
 /// no scripts or outside files, so it shows exactly what was generated.
 pub fn encode_preview_html(caption: &str) -> String {
-    encode_sized_preview_html(caption, STATIC_WIDTH_PIXELS, STATIC_HEIGHT_PIXELS)
+    encode_preview_html_scaled(caption, PondSize::default(), ExportScale::default())
 }
 
-/// Build the preview page as `encode_preview_html` does, for images of the given export
-/// size; narrow windows shrink them to fit.
-pub fn encode_sized_preview_html(caption: &str, export_width: u32, export_height: u32) -> String {
+/// Build the preview page as `encode_preview_html` does, for images of a pond of the
+/// given size at the given export scale, as `encode_png_scaled` and `encode_gif_scaled`
+/// export them; narrow windows shrink them to fit.
+pub fn encode_preview_html_scaled(
+    caption: &str,
+    pond_size: PondSize,
+    export_scale: ExportScale,
+) -> String {
+    let pixels_per_native_pixel = export_scale.pixels_per_native_pixel();
+    let [export_width, export_height] = [pond_size.width_pixels(), pond_size.height_pixels()]
+        .map(|side_pixels| side_pixels * pixels_per_native_pixel);
     let escaped_caption = caption
         .replace('&', "&amp;")
         .replace('<', "&lt;")
