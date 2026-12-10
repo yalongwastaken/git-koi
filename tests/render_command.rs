@@ -159,15 +159,22 @@ fn a_failed_render_exits_one_and_keeps_the_previous_files() {
     let unrenderable_snapshot_directory = fresh_directory("render-failure-snapshot");
     let unwritable_second_file_directory = fresh_directory("render-failure-second-file");
     // A directory holds the name of koi.png's temporary file, so writing it fails.
-    fs::create_dir(unwritable_second_file_directory.join("koi.png.tmp")).unwrap();
+    let blocked_temporary_path = unwritable_second_file_directory.join("koi.png.tmp");
+    fs::create_dir(&blocked_temporary_path).unwrap();
+    let blocked_write_error = format!("git-koi: {}: ", blocked_temporary_path.display());
     let failing_renders = [
         (
             unrenderable_snapshot_directory,
             concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/account.json"),
+            "git-koi: contribution history is unavailable",
         ),
-        (unwritable_second_file_directory, HISTORY_FIXTURE),
+        (
+            unwritable_second_file_directory,
+            HISTORY_FIXTURE,
+            blocked_write_error.as_str(),
+        ),
     ];
-    for (output_directory, snapshot_path) in failing_renders {
+    for (output_directory, snapshot_path, error_start) in failing_renders {
         for file_name in OUTPUT_FILE_NAMES {
             fs::write(
                 output_directory.join(file_name),
@@ -183,7 +190,8 @@ fn a_failed_render_exits_one_and_keeps_the_previous_files() {
             output_directory.to_str().unwrap(),
         ]);
         assert_eq!(command_output.status.code(), Some(1));
-        assert!(String::from_utf8_lossy(&command_output.stderr).starts_with("git-koi: "));
+        let error_text = String::from_utf8_lossy(&command_output.stderr);
+        assert!(error_text.starts_with(error_start), "{error_text}");
         for file_name in OUTPUT_FILE_NAMES {
             let file_bytes = fs::read(output_directory.join(file_name)).unwrap();
             assert!(
@@ -255,6 +263,7 @@ fn render_usage_errors_exit_two_and_help_exits_zero() {
             "black",
         ],
         &["render", HISTORY_FIXTURE, "--body", "white"],
+        &["render", HISTORY_FIXTURE, "--output-dir", ""],
     ] {
         let command_output = run_git_koi(invalid_arguments);
         assert_eq!(
@@ -295,8 +304,11 @@ fn fresh_directory(directory_name: &str) -> PathBuf {
     directory_path
 }
 
+/// Run the command from Cargo's scratch directory, so a usage case that writes by
+/// mistake writes there and not into the repository.
 fn run_git_koi(arguments: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_git-koi"))
+        .current_dir(env!("CARGO_TARGET_TMPDIR"))
         .args(arguments)
         .output()
         .unwrap()

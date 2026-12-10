@@ -128,7 +128,7 @@ fn parse_render_options(option_arguments: &[OsString]) -> Option<RenderOptions<'
     for [flag, value] in option_pairs {
         let value_text = value.to_str();
         match flag.to_str()? {
-            "--output-dir" if output_directory.is_none() => {
+            "--output-dir" if output_directory.is_none() && !value.is_empty() => {
                 output_directory = Some(Path::new(value));
             }
             "--body" if koi_body.is_none() => koi_body = Some(value_text?.parse().ok()?),
@@ -297,10 +297,11 @@ fn replace_files(output_files: &[(PathBuf, &[u8])]) -> Result<(), String> {
             output_path.with_file_name(temporary_name)
         })
         .collect();
-    for (file_index, (output_path, file_bytes)) in output_files.iter().enumerate() {
-        if let Err(write_error) = fs::write(&temporary_paths[file_index], file_bytes) {
+    for (file_index, (_, file_bytes)) in output_files.iter().enumerate() {
+        let temporary_path = &temporary_paths[file_index];
+        if let Err(write_error) = fs::write(temporary_path, file_bytes) {
             remove_temporary_files(&temporary_paths[..=file_index]);
-            return Err(format!("{}: {write_error}", output_path.display()));
+            return Err(format!("{}: {write_error}", temporary_path.display()));
         }
     }
     for (file_index, (output_path, _)) in output_files.iter().enumerate() {
