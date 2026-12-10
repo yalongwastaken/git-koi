@@ -54,13 +54,7 @@ const POSE_VALUES: [PoseValue; 17] = [
 
 #[test]
 fn every_pose_value_flows_across_the_loop_boundary() {
-    for behavior in [
-        Behavior::Cruise,
-        Behavior::Dart,
-        Behavior::Rest,
-        Behavior::DeepRest,
-        Behavior::SurfaceFeeding,
-    ] {
+    for behavior in Behavior::ALL {
         assert_pose_values_flow(behavior);
     }
 }

@@ -1,5 +1,5 @@
 use chrono::{Days, NaiveDate};
-use git_koi::behavior::{Behavior, select_behavior};
+use git_koi::behavior::{Behavior, BehaviorError, select_behavior};
 use git_koi::history::{AccountSnapshot, ContributionDay, ContributionHistory};
 use git_koi::koi::{KoiDevelopment, derive_koi_development};
 
@@ -156,6 +156,18 @@ fn quiet_days_change_behavior_only_at_the_thresholds_and_nothing_else() {
     assert_eq!(
         select_behavior(&develop_from_daily_counts(&returning_counts)),
         Behavior::SurfaceFeeding
+    );
+}
+
+#[test]
+fn every_behavior_reads_back_from_the_name_it_writes() {
+    // A name two behaviors shared would read back as the first of them.
+    for behavior in Behavior::ALL {
+        assert_eq!(behavior.to_string().parse(), Ok(behavior));
+    }
+    assert_eq!(
+        "swim".parse::<Behavior>(),
+        Err(BehaviorError::Unknown("swim".to_owned()))
     );
 }
 

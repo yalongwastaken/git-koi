@@ -1,5 +1,9 @@
 //! The day's movement, chosen from recent activity by one ordered set of rules.
 
+use std::error::Error;
+use std::fmt;
+use std::str::FromStr;
+
 use crate::koi::{KoiDevelopment, RecentActivity};
 
 /// One movement per run.
@@ -16,6 +20,68 @@ pub enum Behavior {
     /// One slow lap; the everyday swim.
     Cruise,
 }
+
+impl Behavior {
+    /// Every behavior, in the order declared.
+    pub const ALL: [Self; 5] = [
+        Self::DeepRest,
+        Self::Rest,
+        Self::SurfaceFeeding,
+        Self::Dart,
+        Self::Cruise,
+    ];
+}
+
+/// Written as its name in lowercase words, such as `surface feeding`.
+impl fmt::Display for Behavior {
+    fn fmt(&self, output_formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let behavior_name = match self {
+            Self::DeepRest => "deep rest",
+            Self::Rest => "rest",
+            Self::SurfaceFeeding => "surface feeding",
+            Self::Dart => "dart",
+            Self::Cruise => "cruise",
+        };
+        output_formatter.write_str(behavior_name)
+    }
+}
+
+/// Read as the name it is written as, such as `surface feeding`.
+impl FromStr for Behavior {
+    type Err = BehaviorError;
+
+    fn from_str(behavior_name: &str) -> Result<Self, Self::Err> {
+        Self::ALL
+            .into_iter()
+            .find(|behavior| behavior.to_string() == behavior_name)
+            .ok_or_else(|| BehaviorError::Unknown(behavior_name.to_owned()))
+    }
+}
+
+/// Why a behavior name was refused.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum BehaviorError {
+    /// The text names no behavior; carries the text.
+    Unknown(String),
+}
+
+impl fmt::Display for BehaviorError {
+    fn fmt(&self, output_formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Unknown(behavior_name) => {
+                let behavior_names: Vec<String> =
+                    Behavior::ALL.iter().map(ToString::to_string).collect();
+                write!(
+                    output_formatter,
+                    "behavior {behavior_name:?} is not one of {}",
+                    behavior_names.join(", ")
+                )
+            }
+        }
+    }
+}
+
+impl Error for BehaviorError {}
 
 const DEEP_REST_QUIET_DAYS: u32 = 60;
 const REST_QUIET_DAYS: u32 = 14;

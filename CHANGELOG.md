@@ -9,7 +9,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - `git-koi render` writes `koi-line.txt` to the output directory: one line
-  describing the day's koi, such as "Cruising today · 13-week streak · 5,212
+  describing the day's koi, such as "cruise today · 13-week streak · 5,212
   contributions". The streak segment is omitted when no streak is active. The
   Action's new `readme-path` input patches that line into a README between
   `<!-- koi-line:start -->` and `<!-- koi-line:end -->` markers; leave it empty
@@ -27,6 +27,9 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `output::ExportScale`, and the `_scaled` encoders.
 - The Action runs on Windows runners, downloading and checking the release's
   `.zip` (#36).
+- The library names its bodies and behaviors: `coat::KoiBody::ALL` and
+  `behavior::Behavior::ALL` list them, and both read and write their names
+  (#82).
 
 ### Changed
 

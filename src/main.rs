@@ -17,7 +17,7 @@ use git_koi::output::{
 use git_koi::pond::PondSize;
 use git_koi::render::{SwimLoop, render_koi_in};
 
-/// The command's usage, listing the bodies from [`BODY_NAMES`] so the help names every
+/// The command's usage, listing the bodies from [`KoiBody::ALL`] so the help names every
 /// body the parser accepts, and the pond and scale limits from their definitions.
 fn build_usage_text() -> String {
     let body_names = list_body_names();
@@ -54,31 +54,22 @@ Examples: git-koi collect octocat --output snapshot.json
     )
 }
 
-/// Each body's name on the command line.
-const BODY_NAMES: [(&str, KoiBody); 6] = [
-    ("white", KoiBody::White),
-    ("black", KoiBody::Black),
-    ("asagi", KoiBody::Asagi),
-    ("tea", KoiBody::Tea),
-    ("gold", KoiBody::Gold),
-    ("platinum", KoiBody::Platinum),
-];
-
-/// The body names in table order, the default marked and the last joined with "or".
+/// The body names in [`KoiBody::ALL`]'s order, the default marked and the last joined
+/// with "or".
 fn list_body_names() -> String {
-    let listed_names: Vec<String> = BODY_NAMES
+    let listed_names: Vec<String> = KoiBody::ALL
         .iter()
-        .map(|(body_name, koi_body)| {
+        .map(|koi_body| {
             if *koi_body == KoiBody::default() {
-                format!("{body_name} (the default)")
+                format!("{koi_body} (the default)")
             } else {
-                (*body_name).to_owned()
+                koi_body.to_string()
             }
         })
         .collect();
     let (last_name, leading_names) = listed_names
         .split_last()
-        .expect("the table names at least one body");
+        .expect("KoiBody::ALL lists at least one body");
     format!("{}, or {last_name}", leading_names.join(", "))
 }
 
@@ -140,7 +131,7 @@ fn parse_render_options(option_arguments: &[OsString]) -> Option<RenderOptions<'
             "--output-dir" if output_directory.is_none() => {
                 output_directory = Some(Path::new(value));
             }
-            "--body" if koi_body.is_none() => koi_body = Some(parse_body(value_text?)?),
+            "--body" if koi_body.is_none() => koi_body = Some(value_text?.parse().ok()?),
             "--size" if pond_size.is_none() => pond_size = Some(value_text?.parse().ok()?),
             "--scale" if export_scale.is_none() => export_scale = Some(value_text?.parse().ok()?),
             _ => return None,
@@ -224,10 +215,8 @@ fn render_day(
     )
     .map_err(|encoding_error| encoding_error.to_string())?;
     let mut caption = format!(
-        "{} for {}, {} body",
-        describe_behavior(behavior),
-        koi_development.observed_on,
-        name_body(koi_body)
+        "{behavior} for {}, {koi_body} body",
+        koi_development.observed_on
     );
     if pond_size != PondSize::default() {
         caption.push_str(&format!(", {pond_size} pond"));
@@ -242,29 +231,7 @@ fn render_day(
     ])
 }
 
-fn parse_body(body_name: &str) -> Option<KoiBody> {
-    BODY_NAMES
-        .iter()
-        .find(|(named_body_name, _)| *named_body_name == body_name)
-        .map(|(_, koi_body)| *koi_body)
-}
-
-fn name_body(koi_body: KoiBody) -> &'static str {
-    BODY_NAMES
-        .iter()
-        .find(|(_, named_body)| *named_body == koi_body)
-        .map(|(body_name, _)| *body_name)
-        .expect("every body has a name")
-}
-
 fn compose_koi_line(behavior: Behavior, koi_development: &KoiDevelopment) -> String {
-    let behavior_phrase = match behavior {
-        Behavior::DeepRest => "Deep resting",
-        Behavior::Rest => "Resting",
-        Behavior::SurfaceFeeding => "Surface feeding",
-        Behavior::Dart => "Darting",
-        Behavior::Cruise => "Cruising",
-    };
     let contributions = format_contributions(koi_development.total_contributions);
     let contributions_word = if koi_development.total_contributions == 1 {
         "contribution"
@@ -273,34 +240,24 @@ fn compose_koi_line(behavior: Behavior, koi_development: &KoiDevelopment) -> Str
     };
     match &koi_development.streaks.recent {
         Some(RecentStreak::Current(streak_weeks)) => format!(
-            "{behavior_phrase} today · {}-week streak · {contributions} {contributions_word}",
+            "{behavior} today · {}-week streak · {contributions} {contributions_word}",
             streak_weeks.len()
         ),
-        _ => format!("{behavior_phrase} today · {contributions} {contributions_word}"),
+        _ => format!("{behavior} today · {contributions} {contributions_word}"),
     }
 }
 
 /// Format a contribution count with comma thousands separators: 5212 → "5,212".
-fn format_contributions(n: u64) -> String {
-    let digits = n.to_string();
-    let mut result = String::with_capacity(digits.len() + digits.len() / 3);
-    for (i, digit) in digits.chars().rev().enumerate() {
-        if i > 0 && i % 3 == 0 {
-            result.push(',');
+fn format_contributions(contribution_count: u64) -> String {
+    let digits = contribution_count.to_string();
+    let mut grouped_digits_reversed = String::with_capacity(digits.len() + digits.len() / 3);
+    for (digit_index_from_right, digit) in digits.chars().rev().enumerate() {
+        if digit_index_from_right > 0 && digit_index_from_right % 3 == 0 {
+            grouped_digits_reversed.push(',');
         }
-        result.push(digit);
+        grouped_digits_reversed.push(digit);
     }
-    result.chars().rev().collect()
-}
-
-fn describe_behavior(behavior: Behavior) -> &'static str {
-    match behavior {
-        Behavior::DeepRest => "deep rest",
-        Behavior::Rest => "rest",
-        Behavior::SurfaceFeeding => "surface feeding",
-        Behavior::Dart => "dart",
-        Behavior::Cruise => "cruise",
-    }
+    grouped_digits_reversed.chars().rev().collect()
 }
 
 // GitHub dates its contribution calendar in UTC.
@@ -375,15 +332,14 @@ mod tests {
             .and_then(|(_, sentence_onward)| sentence_onward.split_once('.'))
             .map(|(body_sentence, _)| body_sentence)
             .expect("the usage has a sentence listing the bodies");
-        for (body_name, _) in BODY_NAMES {
+        for koi_body in KoiBody::ALL {
             assert!(
-                body_sentence.contains(body_name),
-                "the usage leaves out {body_name}: {body_sentence}"
+                body_sentence.contains(&koi_body.to_string()),
+                "the usage leaves out {koi_body}: {body_sentence}"
             );
         }
-        let default_name = name_body(KoiBody::default());
         assert!(
-            body_sentence.contains(&format!("{default_name} (the default)")),
+            body_sentence.contains(&format!("{} (the default)", KoiBody::default())),
             "{body_sentence}"
         );
     }

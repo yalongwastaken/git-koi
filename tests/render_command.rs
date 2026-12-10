@@ -75,7 +75,7 @@ fn render_writes_the_days_loop_still_and_preview_as_the_renderer_draws_them() {
 
     let koi_line = fs::read_to_string(output_directory.join("koi-line.txt")).unwrap();
     assert!(
-        koi_line.starts_with("Resting today ·"),
+        koi_line.starts_with("rest today ·"),
         "unexpected koi_line: {koi_line}"
     );
     assert!(koi_line.contains("contributions"));

@@ -46,14 +46,6 @@ const BODY_MIX: LanguageMix = &[
     ("Rust", "#dea584", 0.2),
     ("Python", "#3572a5", 0.2),
 ];
-const BODY_SAMPLES: [(&str, KoiBody); 6] = [
-    ("white", KoiBody::White),
-    ("black", KoiBody::Black),
-    ("asagi", KoiBody::Asagi),
-    ("tea", KoiBody::Tea),
-    ("gold", KoiBody::Gold),
-    ("platinum", KoiBody::Platinum),
-];
 /// A recent streak sample: still running, or ended some days before the observation.
 #[derive(Clone, Copy)]
 enum RecentSample {
@@ -148,16 +140,16 @@ fn generate_library(output_directory: &Path) -> Result<(), Box<dyn Error>> {
     write_overviews(output_directory, "overview", &mix_frames)?;
     let body_mix_description = apply_language_mix(&mut koi_development, BODY_MIX)?;
     let mut body_frames = Vec::new();
-    for (body_name, koi_body) in BODY_SAMPLES {
+    for koi_body in KoiBody::ALL {
         index_markdown.push_str(&format!(
             "## {} Body\n\n{body_mix_description}.\n\n",
-            capitalize(body_name)
+            capitalize(&koi_body.to_string())
         ));
         body_frames.extend(render_growth_samples(
             output_directory,
             &mut koi_development,
             koi_body,
-            &format!("body-{body_name}"),
+            &format!("body-{koi_body}"),
             &mut index_markdown,
         )?);
     }
@@ -190,13 +182,17 @@ fn generate_library(output_directory: &Path) -> Result<(), Box<dyn Error>> {
         ("marked", 208, Some(RecentSample::Current { weeks: 13 })),
     ] {
         set_streaks(&mut koi_development, longest_week_count, recent_sample);
-        for (body_name, koi_body) in BODY_SAMPLES {
+        for koi_body in KoiBody::ALL {
             marking_frames.push(render_sample(
                 output_directory,
                 &koi_development,
                 koi_body,
-                &format!("marks-{mark_name}-{body_name}"),
-                &format!("{} Body, {}", capitalize(body_name), capitalize(mark_name)),
+                &format!("marks-{mark_name}-{koi_body}"),
+                &format!(
+                    "{} Body, {}",
+                    capitalize(&koi_body.to_string()),
+                    capitalize(mark_name)
+                ),
                 &mut index_markdown,
             )?);
         }

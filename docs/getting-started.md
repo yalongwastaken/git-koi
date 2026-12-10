@@ -102,7 +102,7 @@ The Action can write a one-line description under the koi that tells visitors
 why it looks the way it does, such as:
 
 ```
-Cruising today · 13-week streak · 5,212 contributions
+cruise today · 13-week streak · 5,212 contributions
 ```
 
 To enable it:

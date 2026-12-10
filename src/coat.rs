@@ -30,7 +30,10 @@
 //! the fin rims or the patches on the head and body, is the renderer's choice.
 
 use std::collections::BTreeMap;
+use std::error::Error;
+use std::fmt;
 use std::slice;
+use std::str::FromStr;
 
 use crate::history::LanguageColor;
 use crate::koi::{FULL_COLOR_CONTRIBUTIONS, KoiDevelopment, calculate_growth_fraction};
@@ -429,6 +432,16 @@ pub enum KoiBody {
 }
 
 impl KoiBody {
+    /// Every body, in the order declared.
+    pub const ALL: [Self; 6] = [
+        Self::White,
+        Self::Black,
+        Self::Asagi,
+        Self::Tea,
+        Self::Gold,
+        Self::Platinum,
+    ];
+
     /// Every color this body shows.
     pub(crate) fn select_colors(self) -> &'static BodyColors {
         match self {
@@ -441,6 +454,58 @@ impl KoiBody {
         }
     }
 }
+
+/// Written as its name in lowercase, such as `asagi`.
+impl fmt::Display for KoiBody {
+    fn fmt(&self, output_formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let body_name = match self {
+            Self::White => "white",
+            Self::Black => "black",
+            Self::Asagi => "asagi",
+            Self::Tea => "tea",
+            Self::Gold => "gold",
+            Self::Platinum => "platinum",
+        };
+        output_formatter.write_str(body_name)
+    }
+}
+
+/// Read as the name it is written as, such as `asagi`.
+impl FromStr for KoiBody {
+    type Err = KoiBodyError;
+
+    fn from_str(body_name: &str) -> Result<Self, Self::Err> {
+        Self::ALL
+            .into_iter()
+            .find(|koi_body| koi_body.to_string() == body_name)
+            .ok_or_else(|| KoiBodyError::Unknown(body_name.to_owned()))
+    }
+}
+
+/// Why a body name was refused.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum KoiBodyError {
+    /// The text names no body; carries the text.
+    Unknown(String),
+}
+
+impl fmt::Display for KoiBodyError {
+    fn fmt(&self, output_formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Unknown(body_name) => {
+                let body_names: Vec<String> =
+                    KoiBody::ALL.iter().map(ToString::to_string).collect();
+                write!(
+                    output_formatter,
+                    "koi body {body_name:?} is not one of {}",
+                    body_names.join(", ")
+                )
+            }
+        }
+    }
+}
+
+impl Error for KoiBodyError {}
 
 /// Koi pigments; each language color becomes the one nearest in hue.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -1028,14 +1093,7 @@ mod tests {
             serde_json::from_str(include_str!("../tests/fixtures/account-with-history.json"))
                 .unwrap();
         let mut development = derive_koi_development(&snapshot).unwrap();
-        for koi_body in [
-            KoiBody::White,
-            KoiBody::Black,
-            KoiBody::Asagi,
-            KoiBody::Tea,
-            KoiBody::Gold,
-            KoiBody::Platinum,
-        ] {
+        for koi_body in KoiBody::ALL {
             for language_color in ["#f34b7d", "#3572a5"] {
                 development.language_shares = [("language".to_owned(), 1.0)].into();
                 development.language_colors = [(
@@ -1058,5 +1116,17 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn every_body_reads_back_from_the_name_it_writes() {
+        // A name two bodies shared would read back as the first of them.
+        for koi_body in KoiBody::ALL {
+            assert_eq!(koi_body.to_string().parse(), Ok(koi_body));
+        }
+        assert_eq!(
+            "purple".parse::<KoiBody>(),
+            Err(KoiBodyError::Unknown("purple".to_owned()))
+        );
     }
 }
