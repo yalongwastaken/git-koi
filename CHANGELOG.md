@@ -45,6 +45,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - When `gh` fails, `git-koi collect` prints `gh`'s own message without adding a
   sign-in hint, so a mistyped login reads as `gh`'s "Could not resolve to a
   User…" (#76).
+- `git-koi render` encodes the GIF as it draws each frame instead of holding the
+  whole loop, so it uses a few megabytes of memory in any pond (#80).
 
 ### Fixed
 

@@ -15,7 +15,7 @@ use git_koi::output::{
     ExportScale, encode_gif_scaled, encode_png_scaled, encode_preview_html_scaled,
 };
 use git_koi::pond::PondSize;
-use git_koi::render::{KoiFrame, SwimLoop, render_koi_in};
+use git_koi::render::{SwimLoop, render_koi_in};
 
 /// The command's usage, listing the bodies from [`BODY_NAMES`] so the help names every
 /// body the parser accepts, and the pond and scale limits from their definitions.
@@ -211,10 +211,9 @@ fn render_day(
         .map_err(|development_error| development_error.to_string())?;
     let behavior = select_behavior(&koi_development);
     let swim_loop = SwimLoop::new(&koi_development, koi_body, behavior, pond_size);
-    let swim_frames: Vec<KoiFrame> = (0..swim_loop.frame_count())
-        .map(|frame_index| swim_loop.render_frame(frame_index))
-        .collect();
-    let gif_bytes = encode_gif_scaled(&swim_frames, export_scale)
+    let swim_frames =
+        (0..swim_loop.frame_count()).map(|frame_index| swim_loop.render_frame(frame_index));
+    let gif_bytes = encode_gif_scaled(swim_frames, export_scale)
         .map_err(|encoding_error| encoding_error.to_string())?;
     let png_bytes = encode_png_scaled(
         &render_koi_in(&koi_development, koi_body, pond_size),

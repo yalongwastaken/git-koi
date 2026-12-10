@@ -8,7 +8,7 @@
 //! `_scaled` encoders take another [`ExportScale`], such as one for a large pond whose
 //! GIF would otherwise be too heavy for phones to play.
 
-use std::borrow::Cow;
+use std::borrow::{Borrow, Cow};
 use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt;
@@ -273,26 +273,22 @@ pub fn encode_gif(koi_frames: &[KoiFrame]) -> Result<Vec<u8>, GifEncodingError> 
 
 /// Encode a seamless loop as `encode_gif` does, at the given export scale. A GIF's
 /// weight grows with its area and its frame count, and phones may not play a heavy one,
-/// so a scale of one suits large ponds.
+/// so a scale of one suits large ponds. Each frame is encoded as it arrives, so a caller
+/// that draws the frames one at a time holds only one of them.
 ///
 /// # Panics
 ///
-/// If the frames were drawn in ponds of different sizes.
+/// If a frame was drawn in a pond of a different size from the first frame's.
 pub fn encode_gif_scaled(
-    koi_frames: &[KoiFrame],
+    koi_frames: impl IntoIterator<Item = impl Borrow<KoiFrame>>,
     export_scale: ExportScale,
 ) -> Result<Vec<u8>, GifEncodingError> {
     let pixels_per_native_pixel = export_scale.pixels_per_native_pixel();
-    let Some(first_frame) = koi_frames.first() else {
+    let mut koi_frames = koi_frames.into_iter().peekable();
+    let Some(first_frame) = koi_frames.peek() else {
         return Err(GifEncodingError::NoFrames);
     };
-    let pond_size = first_frame.pond_size();
-    assert!(
-        koi_frames
-            .iter()
-            .all(|koi_frame| koi_frame.pond_size() == pond_size),
-        "every frame of a loop shares one pond"
-    );
+    let pond_size = first_frame.borrow().pond_size();
     let native_width = pond_size.width_pixels();
     let mut gif_encoder = gif::Encoder::new(
         Vec::new(),
@@ -301,7 +297,12 @@ pub fn encode_gif_scaled(
         &[],
     )?;
     gif_encoder.set_repeat(gif::Repeat::Infinite)?;
-    for (frame_index, koi_frame) in koi_frames.iter().enumerate() {
+    for (frame_index, koi_frame) in koi_frames.enumerate() {
+        let koi_frame = koi_frame.borrow();
+        assert!(
+            koi_frame.pond_size() == pond_size,
+            "every frame of a loop shares one pond"
+        );
         let native_pixels = koi_frame.as_rgba_bytes().as_chunks::<4>().0;
         let [box_left, box_top, box_width, box_height] =
             find_drawn_box(native_pixels, native_width);

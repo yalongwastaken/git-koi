@@ -30,9 +30,9 @@ impl PondSize {
     /// The shortest side a pond may have: the default canvas, the one the koi is
     /// drawn for. In a smaller pond a grown koi reaches past the edge.
     pub const MIN_SIDE_PIXELS: u32 = FRAME_WIDTH_PIXELS;
-    /// The largest area a pond may have. Rendering holds every frame of the loop at
-    /// once, about frames × area × 4 bytes, and a longer pond swims a longer loop, so
-    /// the area is capped until frames are streamed into the encoder.
+    /// The largest area a pond may have. A GIF's weight grows with its area and with its
+    /// loop's length, and a longer pond swims a longer loop, so the area is capped to
+    /// bound the GIF's weight.
     pub const MAX_AREA_PIXELS: u32 = 2048 * 256;
     /// The longest side a pond may have: the largest area at the shortest side.
     pub const MAX_SIDE_PIXELS: u32 = Self::MAX_AREA_PIXELS / Self::MIN_SIDE_PIXELS;
