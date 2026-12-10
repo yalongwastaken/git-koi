@@ -151,11 +151,16 @@ fn gh_failures_pass_through_unchanged() {
         },
         ..RecordedGitHub::new()
     };
+    let collection_result = collect_account_snapshot(&github, LOGIN, date("2026-01-03"));
     assert_eq!(
-        collect_account_snapshot(&github, LOGIN, date("2026-01-03")),
+        collection_result,
         Err(CollectionError::GhFailed(
             "HTTP 401: Bad credentials".to_owned()
         ))
+    );
+    assert_eq!(
+        collection_result.unwrap_err().to_string(),
+        "gh api failed: HTTP 401: Bad credentials"
     );
 }
 

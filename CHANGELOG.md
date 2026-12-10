@@ -42,6 +42,9 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `git-koi render` is about three times faster, and so is drawing a loop through
   `render::SwimLoop`: the coat is worked out once per loop instead of once per
   frame (#79).
+- When `gh` fails, `git-koi collect` prints `gh`'s own message without adding a
+  sign-in hint, so a mistyped login reads as `gh`'s "Could not resolve to a
+  User…" (#76).
 
 ### Fixed
 

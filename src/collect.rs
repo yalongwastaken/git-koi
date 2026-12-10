@@ -419,10 +419,7 @@ impl fmt::Display for CollectionError {
                 output_formatter,
                 "gh is not installed or not on PATH; install the GitHub CLI from https://cli.github.com"
             ),
-            Self::GhFailed(gh_message) => write!(
-                output_formatter,
-                "gh api failed: {gh_message}; check `gh auth status`, or set GH_TOKEN in CI"
-            ),
+            Self::GhFailed(gh_message) => write!(output_formatter, "gh api failed: {gh_message}"),
             Self::AccountNotFound(login) => {
                 write!(output_formatter, "GitHub has no account named {login}")
             }
