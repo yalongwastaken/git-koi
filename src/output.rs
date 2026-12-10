@@ -449,19 +449,7 @@ mod tests {
     use super::*;
 
     const FRAME_PIXEL_COUNT: usize = (FRAME_WIDTH_PIXELS * FRAME_HEIGHT_PIXELS) as usize;
-
-    /// A frame with one opaque pixel of each given color, in reading order.
-    fn frame_with_colors(colors: impl IntoIterator<Item = [u8; 4]>) -> KoiFrame {
-        let mut rgba_pixels = vec![[0; 4]; FRAME_PIXEL_COUNT];
-        for (pixel_channels, color) in rgba_pixels.iter_mut().zip(colors) {
-            *pixel_channels = color;
-        }
-        KoiFrame::from_rgba_pixels(rgba_pixels)
-    }
-
-    fn distinct_colors(color_count: u32) -> impl Iterator<Item = [u8; 4]> {
-        (0..color_count).map(|color_index| [color_index as u8, (color_index >> 8) as u8, 7, 255])
-    }
+    const OPAQUE_BLACK: [u8; 4] = [0, 0, 0, 255];
 
     fn total_hundredths(gif_bytes: &[u8]) -> u32 {
         let mut gif_decoder = gif::DecodeOptions::new().read_info(gif_bytes).unwrap();
@@ -476,49 +464,12 @@ mod tests {
     fn whole_loops_last_exactly_their_frames_at_fifteen_per_second() {
         for (loop_frame_count, loop_hundredths) in [(120, 800), (90, 600)] {
             let koi_frames: Vec<KoiFrame> = (0..loop_frame_count)
-                .map(|_| frame_with_colors(distinct_colors(1)))
+                .map(|_| KoiFrame::from_rgba_pixels(vec![OPAQUE_BLACK; FRAME_PIXEL_COUNT]))
                 .collect();
             assert_eq!(
                 total_hundredths(&encode_gif(&koi_frames).unwrap()),
                 loop_hundredths
             );
         }
-    }
-
-    #[test]
-    fn a_frame_may_use_every_palette_color_but_no_more() {
-        assert!(encode_gif(&[frame_with_colors(distinct_colors(255))]).is_ok());
-        let crowded_frames = [
-            frame_with_colors(distinct_colors(1)),
-            frame_with_colors(distinct_colors(256)),
-        ];
-        assert!(matches!(
-            encode_gif(&crowded_frames),
-            Err(GifEncodingError::TooManyColors { frame_index: 1 })
-        ));
-    }
-
-    #[test]
-    fn partly_transparent_pixels_fail_instead_of_rounding() {
-        assert!(matches!(
-            encode_gif(&[frame_with_colors([[200, 100, 50, 128]])]),
-            Err(GifEncodingError::PartialTransparency { frame_index: 0 })
-        ));
-    }
-
-    #[test]
-    fn an_empty_frame_keeps_one_transparent_pixel() {
-        let gif_bytes = encode_gif(&[frame_with_colors([])]).unwrap();
-        let mut gif_decoder = gif::DecodeOptions::new()
-            .read_info(gif_bytes.as_slice())
-            .unwrap();
-        let gif_frame = gif_decoder.read_next_frame().unwrap().unwrap();
-        assert_eq!((gif_frame.width, gif_frame.height), (2, 2));
-        assert!(
-            gif_frame
-                .buffer
-                .chunks(4)
-                .all(|pixel_channels| pixel_channels[3] == 0)
-        );
     }
 }

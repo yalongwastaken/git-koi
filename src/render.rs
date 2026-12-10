@@ -74,8 +74,7 @@ impl KoiFrame {
         self.pond_size
     }
 
-    /// Build a default-size frame from chosen pixels, for encoder tests that need colors
-    /// no koi has.
+    /// Build a default-size frame from chosen pixels, for encoder tests.
     #[cfg(test)]
     pub(crate) fn from_rgba_pixels(rgba_pixels: Vec<[u8; 4]>) -> Self {
         Self {
