@@ -63,6 +63,9 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A `git-koi render` that fails while writing its files, on a full disk for
   example, keeps every previous file instead of leaving the new GIF beside the
   old still and preview (#77).
+- `git-koi collect` exits quietly when standard output closes early, as in
+  `git-koi collect LOGIN | head`, instead of printing a broken pipe error and
+  exiting 1 (#147).
 
 ### Security
 
