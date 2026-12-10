@@ -33,8 +33,8 @@ inputs:
     description: >
       Path to the README to update with one line about today's koi, relative to
       the workspace. The file must already contain <!-- koi-line:start --> and
-      <!-- koi-line:end --> on their own lines. Leave empty (the default) to
-      skip updating the README.
+      <!-- koi-line:end -->, each once and on a line of its own. Leave empty
+      (the default) to skip updating the README.
     default: ""
   token:
     description:

@@ -131,6 +131,76 @@ fn readme_update_does_not_match_markers_inside_inline_code() {
     assert_eq!(fs::read_to_string(&readme).unwrap(), original);
 }
 
+#[test]
+fn readme_update_fails_and_leaves_the_readme_untouched_with_a_marker_on_more_than_one_line() {
+    let output_directory = fresh_directory("readme-repeated-markers");
+    fs::write(
+        output_directory.join("koi-line.txt"),
+        "cruise today · 5,212 contributions\n",
+    )
+    .unwrap();
+    let readme_path = output_directory.join("README.md");
+    let repeated_marker_readmes = [
+        // A stray start above the pair: rewriting after both starts would drop the
+        // sections between them.
+        "# Me\n<!-- koi-line:start -->\n## About\n<!-- koi-line:start -->\n<!-- koi-line:end -->\nFooter\n",
+        "<!-- koi-line:start -->\n<!-- koi-line:end -->\n<!-- koi-line:start -->\n",
+        "<!-- koi-line:start -->\n<!-- koi-line:end -->\nText\n<!-- koi-line:start -->\n<!-- koi-line:end -->\n",
+    ];
+    for original_readme in repeated_marker_readmes {
+        fs::write(&readme_path, original_readme).unwrap();
+        let output = run_readme_update(&readme_path, &output_directory);
+        assert_eq!(output.status.code(), Some(1), "{original_readme}");
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains("is on more than one line"),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert_eq!(fs::read_to_string(&readme_path).unwrap(), original_readme);
+    }
+}
+
+#[test]
+fn readme_update_keeps_crlf_line_endings() {
+    let output_directory = fresh_directory("readme-crlf");
+    fs::write(
+        output_directory.join("koi-line.txt"),
+        "cruise today · 5,212 contributions\n",
+    )
+    .unwrap();
+    let readme_path = output_directory.join("README.md");
+    fs::write(
+        &readme_path,
+        "# Profile\r\n<!-- koi-line:start -->\r\nrest today · 5,200 contributions\r\n<!-- koi-line:end -->\r\nMore text\r\n",
+    )
+    .unwrap();
+
+    let output = run_readme_update(&readme_path, &output_directory);
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        fs::read_to_string(&readme_path).unwrap(),
+        "# Profile\r\n<!-- koi-line:start -->\r\ncruise today · 5,212 contributions\r\n<!-- koi-line:end -->\r\nMore text\r\n"
+    );
+}
+
+#[test]
+fn readme_update_fails_and_leaves_the_readme_untouched_without_a_koi_line() {
+    let output_directory = fresh_directory("readme-no-koi-line");
+    let readme_path = output_directory.join("README.md");
+    let original_readme =
+        "<!-- koi-line:start -->\nrest today · 100 contributions\n<!-- koi-line:end -->\n";
+    fs::write(&readme_path, original_readme).unwrap();
+
+    let output = run_readme_update(&readme_path, &output_directory);
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(fs::read_to_string(&readme_path).unwrap(), original_readme);
+}
+
 fn fresh_directory(directory_name: &str) -> PathBuf {
     let directory_path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(directory_name);
     let _ = fs::remove_dir_all(&directory_path);

@@ -115,7 +115,9 @@ To enable it:
    ```
 
    The markers are invisible when rendered. The Action replaces whatever is
-   between them on every run.
+   between them on every run. Each marker is a line of its own, once in the file
+   and outside any code block; a README with either marker on more than one line
+   fails the step and is left as it was.
 
 2. Set `readme-path` in your workflow's `git-koi` step and add `README.md` to
    the commit step:

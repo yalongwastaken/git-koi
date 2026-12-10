@@ -166,6 +166,14 @@ jobs:
       - uses: ./
         with:
           output-dir: koi-output
+          readme-path: tests/fixtures/readme-with-koi-line-markers.md
+      # The fixture is checked out like a user's README, so the Windows runner shows
+      # whether the step reads its line endings.
+      - name: Check that the README line was written
+        shell: bash
+        run: |
+          tr -d '\r' < tests/fixtures/readme-with-koi-line-markers.md |
+            grep -qxF "$(cat koi-output/koi-line.txt)"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: koi-${{ matrix.runner }}
