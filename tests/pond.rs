@@ -37,33 +37,30 @@ fn the_still_sits_centered_in_ponds_of_every_shape() {
 fn a_longer_lap_makes_a_longer_loop_that_still_closes_smoothly() {
     let koi_development = read_fixture_development();
     let pond_size = read_size("1200x400");
-    let swim_loop = SwimLoop::new(
-        &koi_development,
-        KoiBody::default(),
-        Behavior::Cruise,
-        pond_size,
-    );
-    let loop_frame_count = swim_loop.frame_count();
-    let base_frame_count = frame_count(Behavior::Cruise);
-    assert!(loop_frame_count > base_frame_count);
-    assert_eq!(loop_frame_count % base_frame_count, 0);
-    assert_eq!(
-        swim_loop.render_frame(loop_frame_count),
-        swim_loop.render_frame(0)
-    );
-    let centroids: Vec<[f64; 2]> = (loop_frame_count - 5..=loop_frame_count + 1)
-        .map(|frame_index| measure_opaque_centroid(&swim_loop.render_frame(frame_index)))
-        .collect();
-    let centroid_steps: Vec<f64> = centroids
-        .windows(2)
-        .map(|pair| (pair[1][0] - pair[0][0]).hypot(pair[1][1] - pair[0][1]))
-        .collect();
-    let boundary_step = centroid_steps[4];
-    let nearby_average = centroid_steps[..4].iter().sum::<f64>() / 4.0;
-    assert!(
-        (0.5..1.5).contains(&(boundary_step / nearby_average)),
-        "{centroid_steps:?}"
-    );
+    for behavior in [Behavior::Cruise, Behavior::Dart] {
+        let swim_loop = SwimLoop::new(&koi_development, KoiBody::default(), behavior, pond_size);
+        let loop_frame_count = swim_loop.frame_count();
+        let base_frame_count = frame_count(behavior);
+        assert!(loop_frame_count > base_frame_count);
+        assert_eq!(loop_frame_count % base_frame_count, 0);
+        assert_eq!(
+            swim_loop.render_frame(loop_frame_count),
+            swim_loop.render_frame(0)
+        );
+        let centroids: Vec<[f64; 2]> = (loop_frame_count - 5..=loop_frame_count + 1)
+            .map(|frame_index| measure_opaque_centroid(&swim_loop.render_frame(frame_index)))
+            .collect();
+        let centroid_steps: Vec<f64> = centroids
+            .windows(2)
+            .map(|pair| (pair[1][0] - pair[0][0]).hypot(pair[1][1] - pair[0][1]))
+            .collect();
+        let boundary_step = centroid_steps[4];
+        let nearby_average = centroid_steps[..4].iter().sum::<f64>() / 4.0;
+        assert!(
+            (0.5..1.5).contains(&(boundary_step / nearby_average)),
+            "{behavior:?}: {centroid_steps:?}"
+        );
+    }
 }
 
 #[test]
