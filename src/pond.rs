@@ -812,7 +812,42 @@ mod tests {
     }
 
     #[test]
-    fn tracks_close_stay_inside_and_keep_the_pace() {
+    fn every_traced_layout_returns_to_its_start_point_and_heading() {
+        // Easing closes any track, so closure is checked on the traced points.
+        for (half_width_pixels, end_radius_pixels) in
+            [(150.0, 60.0), (384.0, 40.0), (384.0, 100.0), (1024.0, 90.0)]
+        {
+            let mut random = SplitMix64(0);
+            let mut track_layouts = vec![draw_plain_oval(half_width_pixels, end_radius_pixels)];
+            for _ in 0..40 {
+                track_layouts.push(draw_oval(&mut random, half_width_pixels, end_radius_pixels));
+                track_layouts.push(draw_figure_eight(
+                    &mut random,
+                    half_width_pixels,
+                    end_radius_pixels,
+                ));
+            }
+            for track_layout in track_layouts {
+                let traced_points = trace(&track_layout);
+                let [end_x, end_y] = traced_points[traced_points.len() - 1];
+                let [start_x, start_y] = track_layout.start_point;
+                assert!((end_x - start_x).hypot(end_y - start_y) < 1e-6);
+                let total_turn_radians: f64 = track_layout
+                    .moves
+                    .iter()
+                    .map(|track_move| match *track_move {
+                        TrackMove::Straight { .. } => 0.0,
+                        TrackMove::Turn { sweep_radians, .. } => sweep_radians,
+                    })
+                    .sum();
+                let whole_turns = total_turn_radians / TAU;
+                assert!((whole_turns - whole_turns.round()).abs() < 1e-9);
+            }
+        }
+    }
+
+    #[test]
+    fn tracks_stay_inside_and_keep_the_pace() {
         for (pond_size, body_length_pixels) in [
             (PondSize::new(768, 256).unwrap(), 60.0),
             (PondSize::new(768, 256).unwrap(), 130.0),
@@ -828,9 +863,6 @@ mod tests {
                 let lap_track = LapTrack::draw_day_tracks(seed, pond_size, widest_radius)
                     .next()
                     .unwrap();
-                let first = lap_track.points[0];
-                let last = lap_track.points[lap_track.points.len() - 1];
-                assert!((first[0] - last[0]).hypot(first[1] - last[1]) < 1e-9);
                 assert!(lap_track.points.iter().all(|point| {
                     (0..2).all(|axis_index| {
                         point[axis_index].abs() <= half_size[axis_index] - margin + 0.5

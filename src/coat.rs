@@ -238,19 +238,12 @@ struct PigmentColors {
     ramp: &'static [[u8; 4]],
     /// The dark scale net over this color's patches, where it has one.
     net: Option<&'static [[u8; 4]]>,
-    /// The color equals the body's trim, so an accent in it stays plain and never shows
-    /// against the trim.
-    matches_trim: bool,
 }
 
 impl PigmentColors {
     /// A color without a net, unlike the trim.
     const fn new(ramp: &'static [[u8; 4]]) -> Self {
-        Self {
-            ramp,
-            net: None,
-            matches_trim: false,
-        }
+        Self { ramp, net: None }
     }
 }
 
@@ -310,10 +303,7 @@ const BLACK_COLORS: BodyColors = BodyColors {
     streak: &STREAK_GOLD_RAMP,
     pigments: BodyPigments {
         beni: PigmentColors::new(&RED_RAMP),
-        sumi: PigmentColors {
-            matches_trim: true,
-            ..PigmentColors::new(&WHITE_RAMP)
-        },
+        sumi: PigmentColors::new(&WHITE_RAMP),
         ki: PigmentColors::new(&BRIGHT_YELLOW_RAMP),
         orenji: PigmentColors::new(&ORANGE_RAMP),
         ai: PigmentColors::new(&SKY_RAMP),
@@ -336,10 +326,7 @@ const ASAGI_COLORS: BodyColors = BodyColors {
         beni: PigmentColors::new(&RED_RAMP),
         sumi: PigmentColors::new(&BLACK_RAMP),
         ki: PigmentColors::new(&BRIGHT_YELLOW_RAMP),
-        orenji: PigmentColors {
-            matches_trim: true,
-            ..PigmentColors::new(&ORANGE_RAMP)
-        },
+        orenji: PigmentColors::new(&ORANGE_RAMP),
         ai: PigmentColors::new(&WHITE_RAMP),
     },
     ink: INK,
@@ -698,7 +685,9 @@ impl KoiCoat {
         let &(tertiary_pigment, _) = self.pigment_shares.get(2)?;
         let pigment_colors = self.body_colors.pigments.select(tertiary_pigment);
         let dither_threshold = surface_point.dither_threshold;
-        if pigment_colors.matches_trim && self.is_developed(tertiary_pigment, dither_threshold) {
+        if pigment_colors.ramp == self.body_colors.trim
+            && self.is_developed(tertiary_pigment, dither_threshold)
+        {
             return Some(CoatPaint::plain(pigment_colors.ramp));
         }
         Some(CoatPaint {
@@ -1116,6 +1105,62 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn an_accent_in_the_trims_colors_stays_plain() {
+        // One language color for each pigment: C++, C, JavaScript, Rust, and Python.
+        const PIGMENT_SAMPLE_COLORS: [&str; 5] =
+            ["#f34b7d", "#555555", "#f1e05a", "#dea584", "#3572a5"];
+        let snapshot: AccountSnapshot =
+            serde_json::from_str(include_str!("../tests/fixtures/account-with-history.json"))
+                .unwrap();
+        let mut development = derive_koi_development(&snapshot).unwrap();
+        development.total_contributions = FULL_COLOR_CONTRIBUTIONS;
+        // Without a longest streak the language colors are dull, so a plain accent and
+        // a language-colored one differ.
+        development.streaks.longest = Vec::new();
+        let developed_point = SurfacePoint {
+            along_fraction: 0.5,
+            lateral_fraction: 0.0,
+            length_pixels: 40.0,
+            half_width_pixels: 5.0,
+            dither_threshold: 0.0,
+        };
+        let mut trim_colored_accent_count = 0;
+        for koi_body in KoiBody::ALL {
+            for accent_color in PIGMENT_SAMPLE_COLORS {
+                let other_colors: Vec<&str> = PIGMENT_SAMPLE_COLORS
+                    .into_iter()
+                    .filter(|&sample_color| sample_color != accent_color)
+                    .collect();
+                let ranked_colors = [
+                    (other_colors[0], 0.5),
+                    (other_colors[1], 0.3),
+                    (accent_color, 0.2),
+                ];
+                development.language_shares = ranked_colors
+                    .iter()
+                    .map(|&(language_color, share)| (language_color.to_owned(), share))
+                    .collect();
+                development.language_colors = ranked_colors
+                    .iter()
+                    .map(|&(language_color, _)| {
+                        (
+                            language_color.to_owned(),
+                            Some(language_color.try_into().unwrap()),
+                        )
+                    })
+                    .collect();
+                let koi_coat = KoiCoat::new(&development, koi_body, |_| 5.0);
+                let accent_paint = koi_coat.paint(Print::Accent, &developed_point).unwrap();
+                if accent_paint.shade_ramp == koi_coat.body_colors().trim {
+                    trim_colored_accent_count += 1;
+                    assert_eq!(accent_paint.saturation, 1.0, "{koi_body:?}, {accent_color}");
+                }
+            }
+        }
+        assert!(trim_colored_accent_count > 0);
     }
 
     #[test]
