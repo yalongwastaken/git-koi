@@ -199,6 +199,7 @@ replaces the files only after all of them are written, so a run that fails while
 drawing or writing keeps the previous files; a run that succeeds prints nothing.
 Both print errors to standard error and exit 1; invalid usage exits 2.
 `git-koi --help` prints the full usage and `git-koi --version` the version.
+`collect` exits quietly if standard output closes early, as with `head`.
 
 ## As a Library
 

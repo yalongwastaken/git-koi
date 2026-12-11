@@ -344,6 +344,56 @@ fn collection_failure_exits_one_and_keeps_the_previous_snapshot() {
     assert!(!output_path.with_file_name("snapshot.json.tmp").exists());
 }
 
+#[cfg(unix)]
+#[test]
+fn collection_exits_quietly_when_standard_output_closes() {
+    use std::os::unix::fs::PermissionsExt;
+    use std::process::Stdio;
+
+    // A fake gh that answers for an account created today, which has no complete day
+    // yet, so collection succeeds without a calendar to fake.
+    let fake_gh_directory =
+        std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("collect-closed-stdout");
+    fs::create_dir_all(&fake_gh_directory).unwrap();
+    let fake_gh_path = fake_gh_directory.join("gh");
+    fs::write(
+        &fake_gh_path,
+        r#"#!/bin/sh
+case "$*" in
+  *contributionsCollection*) echo '{"data":{"user":{"contributionsCollection":{"contributionCalendar":{"weeks":[]}}}}}' ;;
+  *repositoriesContributedTo*) echo '{"data":{"user":{"repositoriesContributedTo":{"nodes":[],"pageInfo":{"hasNextPage":false,"endCursor":null}}}}}' ;;
+  *repositories*) echo '{"data":{"user":{"repositories":{"nodes":[],"pageInfo":{"hasNextPage":false,"endCursor":null}}}}}' ;;
+  *) echo "{\"data\":{\"user\":{\"databaseId\":1,\"createdAt\":\"$(date -u +%Y-%m-%dT00:00:00Z)\"}}}" ;;
+esac
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&fake_gh_path, fs::Permissions::from_mode(0o755)).unwrap();
+    let path_with_fake_gh = format!(
+        "{}:{}",
+        fake_gh_directory.display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+
+    let mut git_koi = Command::new(env!("CARGO_BIN_EXE_git-koi"))
+        .args(["collect", LOGIN])
+        .env("PATH", path_with_fake_gh)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    // Close the reading end before git-koi has collected anything to write.
+    drop(git_koi.stdout.take());
+    let command_output = git_koi.wait_with_output().unwrap();
+
+    assert_eq!(
+        String::from_utf8_lossy(&command_output.stderr),
+        "",
+        "a closed standard output is not an error"
+    );
+    assert_eq!(command_output.status.code(), Some(0));
+}
+
 /// Answers queries the way GitHub does for a small synthetic account and records
 /// the variables of every request.
 struct RecordedGitHub {

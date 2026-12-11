@@ -274,12 +274,16 @@ fn current_utc_date() -> NaiveDate {
     .date_naive()
 }
 
-/// Write to standard output, or replace the file.
+/// Write to standard output, or replace the file. A reader that stops early, such as
+/// `head`, closes standard output; that is not an error.
 fn write_snapshot(snapshot_json: &str, output_path: Option<&Path>) -> Result<(), String> {
     let Some(output_path) = output_path else {
-        return io::stdout()
-            .write_all(snapshot_json.as_bytes())
-            .map_err(|write_error| format!("standard output: {write_error}"));
+        return match io::stdout().write_all(snapshot_json.as_bytes()) {
+            Err(write_error) if write_error.kind() != io::ErrorKind::BrokenPipe => {
+                Err(format!("standard output: {write_error}"))
+            }
+            _ => Ok(()),
+        };
     };
     replace_files(&[(output_path.to_path_buf(), snapshot_json.as_bytes())])
 }
