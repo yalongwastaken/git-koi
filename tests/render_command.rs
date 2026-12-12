@@ -154,6 +154,49 @@ fn the_size_and_scale_options_draw_the_days_pond_in_any_order() {
 }
 
 #[test]
+fn render_reads_a_snapshot_as_windows_powershell_saves_it() {
+    // Given `collect`'s standard output, Windows PowerShell ends each line with CRLF;
+    // `>` then writes UTF-16 after a byte-order mark, and `Out-File -Encoding utf8`
+    // writes a mark before the UTF-8.
+    let collected_json = serde_json::to_string_pretty(&read_fixture_snapshot()).unwrap();
+    let powershell_text = format!("\u{feff}{collected_json}\n").replace('\n', "\r\n");
+    let saved_snapshots: [(&str, Vec<u8>); 2] = [
+        (
+            "redirected",
+            powershell_text
+                .encode_utf16()
+                .flat_map(u16::to_le_bytes)
+                .collect(),
+        ),
+        ("out-file-utf8", powershell_text.into_bytes()),
+    ];
+    let scratch_directory = fresh_directory("render-powershell-snapshot");
+    let fixture_png = encode_png(&render_koi(&read_fixture_development(), KoiBody::White)).unwrap();
+    for (snapshot_name, snapshot_bytes) in saved_snapshots {
+        let snapshot_path = scratch_directory.join(format!("{snapshot_name}.json"));
+        fs::write(&snapshot_path, snapshot_bytes).unwrap();
+        let output_directory = scratch_directory.join(snapshot_name);
+        let command_output = run_git_koi(&[
+            "render",
+            snapshot_path.to_str().unwrap(),
+            "--output-dir",
+            output_directory.to_str().unwrap(),
+        ]);
+        assert_eq!(
+            command_output.status.code(),
+            Some(0),
+            "{snapshot_name}: {}",
+            String::from_utf8_lossy(&command_output.stderr)
+        );
+        assert_eq!(
+            fs::read(output_directory.join("koi.png")).unwrap(),
+            fixture_png,
+            "{snapshot_name}"
+        );
+    }
+}
+
+#[test]
 fn a_failed_render_exits_one_and_keeps_the_previous_files() {
     const OUTPUT_FILE_NAMES: [&str; 4] = ["koi.gif", "koi.png", "preview.html", "koi-line.txt"];
     let unrenderable_snapshot_directory = fresh_directory("render-failure-snapshot");

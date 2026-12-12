@@ -197,7 +197,7 @@ fn render_day(
         export_scale,
         ..
     } = *render_options;
-    let snapshot_json = fs::read_to_string(snapshot_path)
+    let snapshot_json = read_snapshot_text(snapshot_path)
         .map_err(|read_error| format!("{}: {read_error}", snapshot_path.display()))?;
     let account_snapshot: AccountSnapshot = serde_json::from_str(&snapshot_json)
         .map_err(|parse_error| format!("{}: {parse_error}", snapshot_path.display()))?;
@@ -229,6 +229,31 @@ fn render_day(
         ("preview.html", preview_html.into_bytes()),
         ("koi-line.txt", format!("{koi_line}\n").into_bytes()),
     ])
+}
+
+/// Read the snapshot file as text. A shell may have saved it from `collect`'s standard
+/// output, and Windows PowerShell does not keep the bytes: `>` writes UTF-16 after a
+/// byte-order mark, and `Out-File -Encoding utf8` writes a mark before the UTF-8. The
+/// mark names the encoding and is not part of the JSON; a file without one is UTF-8.
+fn read_snapshot_text(snapshot_path: &Path) -> Result<String, String> {
+    const UTF8_MARK: &[u8] = &[0xef, 0xbb, 0xbf];
+    const UTF16_LITTLE_ENDIAN_MARK: &[u8] = &[0xff, 0xfe];
+    let snapshot_bytes = fs::read(snapshot_path).map_err(|read_error| read_error.to_string())?;
+    if let Some(utf16_bytes) = snapshot_bytes.strip_prefix(UTF16_LITTLE_ENDIAN_MARK) {
+        let (code_unit_bytes, []) = utf16_bytes.as_chunks::<2>() else {
+            return Err("the UTF-16 text ends partway through a character".to_owned());
+        };
+        let code_units: Vec<u16> = code_unit_bytes
+            .iter()
+            .map(|unit_bytes| u16::from_le_bytes(*unit_bytes))
+            .collect();
+        String::from_utf16(&code_units).map_err(|decode_error| decode_error.to_string())
+    } else {
+        let utf8_bytes = snapshot_bytes
+            .strip_prefix(UTF8_MARK)
+            .unwrap_or(&snapshot_bytes);
+        String::from_utf8(utf8_bytes.to_vec()).map_err(|decode_error| decode_error.to_string())
+    }
 }
 
 fn compose_koi_line(behavior: Behavior, koi_development: &KoiDevelopment) -> String {

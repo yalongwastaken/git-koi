@@ -63,6 +63,10 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A `git-koi render` that fails while writing its files, on a full disk for
   example, keeps every previous file instead of leaving the new GIF beside the
   old still and preview (#77).
+- `git-koi render` reads a snapshot that Windows PowerShell saved from
+  `git-koi collect`'s standard output: UTF-16 from `>`, or UTF-8 after a
+  byte-order mark from `Out-File -Encoding utf8`. It failed with "stream did not
+  contain valid UTF-8" or "expected value at line 1 column 1".
 
 ### Security
 
