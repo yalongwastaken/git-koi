@@ -94,15 +94,19 @@ fn main() -> ExitCode {
         }
         [Some("render"), Some(snapshot_path), ..] if !snapshot_path.starts_with('-') => {
             match parse_render_options(&program_arguments[2..]) {
-                Some(render_options) => run_render(Path::new(snapshot_path), render_options),
-                None => exit_with_usage(),
+                Ok(Some(render_options)) => run_render(Path::new(snapshot_path), render_options),
+                Ok(None) => exit_with_usage(None),
+                Err(error_message) => exit_with_usage(Some(&error_message)),
             }
         }
-        _ => exit_with_usage(),
+        _ => exit_with_usage(None),
     }
 }
 
-fn exit_with_usage() -> ExitCode {
+fn exit_with_usage(reason: Option<&str>) -> ExitCode {
+    if let Some(reason) = reason {
+        eprintln!("{reason}");
+    }
     eprintln!("{}", build_usage_text());
     ExitCode::from(2)
 }
@@ -117,32 +121,66 @@ struct RenderOptions<'a> {
 
 /// Read `render`'s options, each a flag and its value, in any order and at most once;
 /// the output directory is required. Anything else is a usage error.
-fn parse_render_options(option_arguments: &[OsString]) -> Option<RenderOptions<'_>> {
+fn parse_render_options(
+    option_arguments: &[OsString],
+) -> Result<Option<RenderOptions<'_>>, String> {
     let mut output_directory = None;
     let mut koi_body = None;
     let mut pond_size = None;
     let mut export_scale = None;
     let (option_pairs, []) = option_arguments.as_chunks::<2>() else {
-        return None;
+        return Ok(None);
     };
     for [flag, value] in option_pairs {
-        let value_text = value.to_str();
-        match flag.to_str()? {
+        let Some(flag_text) = flag.to_str() else {
+            return Ok(None);
+        };
+        match flag_text {
             "--output-dir" if output_directory.is_none() && !value.is_empty() => {
                 output_directory = Some(Path::new(value));
             }
-            "--body" if koi_body.is_none() => koi_body = Some(value_text?.parse().ok()?),
-            "--size" if pond_size.is_none() => pond_size = Some(value_text?.parse().ok()?),
-            "--scale" if export_scale.is_none() => export_scale = Some(value_text?.parse().ok()?),
-            _ => return None,
+            "--body" if koi_body.is_none() => {
+                let Some(value_text) = value.to_str() else {
+                    return Ok(None);
+                };
+                koi_body = Some(
+                    value_text
+                        .parse::<KoiBody>()
+                        .map_err(|error| error.to_string())?,
+                );
+            }
+            "--size" if pond_size.is_none() => {
+                let Some(value_text) = value.to_str() else {
+                    return Ok(None);
+                };
+                pond_size = Some(
+                    value_text
+                        .parse::<PondSize>()
+                        .map_err(|error| error.to_string())?,
+                );
+            }
+            "--scale" if export_scale.is_none() => {
+                let Some(value_text) = value.to_str() else {
+                    return Ok(None);
+                };
+                export_scale = Some(
+                    value_text
+                        .parse::<ExportScale>()
+                        .map_err(|error| error.to_string())?,
+                );
+            }
+            _ => return Ok(None),
         }
     }
-    Some(RenderOptions {
-        output_directory: output_directory?,
+    let Some(output_directory) = output_directory else {
+        return Ok(None);
+    };
+    Ok(Some(RenderOptions {
+        output_directory,
         koi_body: koi_body.unwrap_or_default(),
         pond_size: pond_size.unwrap_or_default(),
         export_scale: export_scale.unwrap_or_default(),
-    })
+    }))
 }
 
 fn run_collect(login: &str, output_path: Option<&Path>) -> ExitCode {

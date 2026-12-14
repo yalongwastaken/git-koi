@@ -211,46 +211,6 @@ fn render_usage_errors_exit_two_and_help_exits_zero() {
     for invalid_arguments in [
         &["render", HISTORY_FIXTURE][..],
         &["render", "--output-dir", "koi"],
-        &[
-            "render",
-            HISTORY_FIXTURE,
-            "--output-dir",
-            "koi",
-            "--body",
-            "red",
-        ],
-        &[
-            "render",
-            HISTORY_FIXTURE,
-            "--output-dir",
-            "koi",
-            "--size",
-            "100x100",
-        ],
-        &[
-            "render",
-            HISTORY_FIXTURE,
-            "--output-dir",
-            "koi",
-            "--size",
-            "wide",
-        ],
-        &[
-            "render",
-            HISTORY_FIXTURE,
-            "--output-dir",
-            "koi",
-            "--scale",
-            "0",
-        ],
-        &[
-            "render",
-            HISTORY_FIXTURE,
-            "--output-dir",
-            "koi",
-            "--scale",
-            "5",
-        ],
         &["render", HISTORY_FIXTURE, "--output-dir", "koi", "--size"],
         &[
             "render",
@@ -276,6 +236,78 @@ fn render_usage_errors_exit_two_and_help_exits_zero() {
     let help_output = run_git_koi(&["render", "--help"]);
     assert_eq!(help_output.status.code(), Some(0));
     assert!(String::from_utf8_lossy(&help_output.stdout).contains("platinum"));
+}
+
+#[test]
+fn invalid_render_values_print_the_reason_before_usage_and_exit_two() {
+    let invalid_arguments = [
+        (
+            &[
+                "render",
+                HISTORY_FIXTURE,
+                "--output-dir",
+                "koi",
+                "--body",
+                "red",
+            ][..],
+            "koi body \"red\" is not one of ",
+        ),
+        (
+            &[
+                "render",
+                HISTORY_FIXTURE,
+                "--output-dir",
+                "koi",
+                "--size",
+                "4096x256",
+            ],
+            "pond size 4096x256 needs each side at least ",
+        ),
+        (
+            &[
+                "render",
+                HISTORY_FIXTURE,
+                "--output-dir",
+                "koi",
+                "--size",
+                "wide",
+            ],
+            "pond size \"wide\" is not WIDTHxHEIGHT in pixels",
+        ),
+        (
+            &[
+                "render",
+                HISTORY_FIXTURE,
+                "--output-dir",
+                "koi",
+                "--scale",
+                "0",
+            ],
+            "export scale 0 is not from ",
+        ),
+        (
+            &[
+                "render",
+                HISTORY_FIXTURE,
+                "--output-dir",
+                "koi",
+                "--scale",
+                "five",
+            ],
+            "export scale \"five\" is not a whole number written in digits",
+        ),
+    ];
+
+    for (arguments, expected_reason) in invalid_arguments {
+        let command_output = run_git_koi(arguments);
+        assert_eq!(command_output.status.code(), Some(2), "{arguments:?}");
+        let error_text = String::from_utf8_lossy(&command_output.stderr);
+        assert!(error_text.starts_with(expected_reason), "{error_text}");
+        assert!(
+            error_text.contains("\nUsage:"),
+            "usage did not follow the reason: {error_text}"
+        );
+    }
 }
 
 #[test]

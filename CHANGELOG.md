@@ -77,8 +77,11 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - `git-koi collect` requests again any contribution days GitHub leaves out of an
-  answer, instead of failing with "missing contribution date". GitHub left out
+answer, instead of failing with "missing contribution date". GitHub left out
   days for some accounts whose history crosses a February 29 (#52).
+
+- When `git-koi render` refuses a `--body`, `--size`, or `--scale` value, it prints
+the reason before the usage text instead of hiding the error (#142).
 
 ## [1.0.1] - 2026-10-28
 
