@@ -39,15 +39,15 @@ fn streak_fins_fade_to_nothing_six_and_a_half_weeks_after_a_streak_ends() {
 
 #[test]
 fn a_short_streak_fades_from_the_strength_it_reached() {
-    let fade_share = |streak_week_count, days_since_end| {
+    let fin_strength = |streak_week_count, days_since_end| {
         calculate_streak_marks(&develop_after_streak_end(streak_week_count, days_since_end))
             .streak_fin_strength
     };
-    assert_close(fade_share(4, 0), 4.0 / 13.0);
+    assert_close(fin_strength(4, 0), 4.0 / 13.0);
     for days_since_end in [7, 14, 28] {
         assert_close(
-            fade_share(4, days_since_end),
-            4.0 / 13.0 * fade_share(13, days_since_end),
+            fin_strength(4, days_since_end),
+            4.0 / 13.0 * fin_strength(13, days_since_end),
         );
     }
 }

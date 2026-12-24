@@ -6,10 +6,11 @@
 //! become black (sumi). Languages on the same pigment add their shares, and equal
 //! shares rank red, black, yellow, orange, then blue. Organic patches seeded by the
 //! account give each pigment body area in proportion to its share, anywhere from nose
-//! to tail. Blue patches, and the top pigment's yellow or orange patches, carry a scale
-//! net. The second pigment adds spots, and the third tints the fin roots. Young
-//! koi show their pigments pale until [`crate::koi::FULL_COLOR_CONTRIBUTIONS`]: red,
-//! orange, yellow, and blue come in first, and black last.
+//! to tail. Blue patches carry a scale net only on the white body. Yellow and orange
+//! patches carry one when their pigment ranks first. The second pigment adds spots,
+//! and the third tints the fin roots. Young koi show their pigments pale until
+//! [`crate::koi::FULL_COLOR_CONTRIBUTIONS`]. Red, orange, yellow, and blue come in
+//! first, and black last.
 //!
 //! The caller chooses one of six [`KoiBody`] values. Each body redraws the pigments in
 //! its own palette, and a pigment that would match the ground swaps so it stays
@@ -186,6 +187,7 @@ const VIVID_BRIGHTENING: f64 = 0.12;
 /// Every color one body shows, as a value: the six bodies are six of these. The pale
 /// colors of pigments that have not developed yet and the glint stay with the
 /// pigments, because they never change with the body.
+#[derive(Debug)]
 pub(crate) struct BodyColors {
     /// The body's own color.
     ground: &'static [[u8; 4]],
@@ -213,6 +215,7 @@ pub(crate) struct BodyColors {
 }
 
 /// How each language pigment shows on one body.
+#[derive(Debug)]
 struct BodyPigments {
     beni: PigmentColors,
     sumi: PigmentColors,
@@ -234,28 +237,22 @@ impl BodyPigments {
 }
 
 /// How one language pigment shows on one body.
+#[derive(Debug)]
 struct PigmentColors {
     ramp: &'static [[u8; 4]],
     /// The dark scale net over this color's patches, where it has one.
     net: Option<&'static [[u8; 4]]>,
-    /// The color equals the body's trim, so an accent in it stays plain and never shows
-    /// against the trim.
-    matches_trim: bool,
 }
 
 impl PigmentColors {
     /// A color without a net, unlike the trim.
     const fn new(ramp: &'static [[u8; 4]]) -> Self {
-        Self {
-            ramp,
-            net: None,
-            matches_trim: false,
-        }
+        Self { ramp, net: None }
     }
 }
 
 /// The blues a koi takes on under water.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct WaterColors {
     /// What the koi's darkest shades turn toward.
     pub(crate) deep: [u8; 4],
@@ -310,10 +307,7 @@ const BLACK_COLORS: BodyColors = BodyColors {
     streak: &STREAK_GOLD_RAMP,
     pigments: BodyPigments {
         beni: PigmentColors::new(&RED_RAMP),
-        sumi: PigmentColors {
-            matches_trim: true,
-            ..PigmentColors::new(&WHITE_RAMP)
-        },
+        sumi: PigmentColors::new(&WHITE_RAMP),
         ki: PigmentColors::new(&BRIGHT_YELLOW_RAMP),
         orenji: PigmentColors::new(&ORANGE_RAMP),
         ai: PigmentColors::new(&SKY_RAMP),
@@ -336,10 +330,7 @@ const ASAGI_COLORS: BodyColors = BodyColors {
         beni: PigmentColors::new(&RED_RAMP),
         sumi: PigmentColors::new(&BLACK_RAMP),
         ki: PigmentColors::new(&BRIGHT_YELLOW_RAMP),
-        orenji: PigmentColors {
-            matches_trim: true,
-            ..PigmentColors::new(&ORANGE_RAMP)
-        },
+        orenji: PigmentColors::new(&ORANGE_RAMP),
         ai: PigmentColors::new(&WHITE_RAMP),
     },
     ink: INK,
@@ -523,6 +514,7 @@ enum Pigment {
 }
 
 /// A koi's language pigments laid out on one body shape.
+#[derive(Debug)]
 pub(crate) struct KoiCoat {
     identity_seed: u64,
     body_colors: &'static BodyColors,
@@ -698,7 +690,9 @@ impl KoiCoat {
         let &(tertiary_pigment, _) = self.pigment_shares.get(2)?;
         let pigment_colors = self.body_colors.pigments.select(tertiary_pigment);
         let dither_threshold = surface_point.dither_threshold;
-        if pigment_colors.matches_trim && self.is_developed(tertiary_pigment, dither_threshold) {
+        if pigment_colors.ramp == self.body_colors.trim
+            && self.is_developed(tertiary_pigment, dither_threshold)
+        {
             return Some(CoatPaint::plain(pigment_colors.ramp));
         }
         Some(CoatPaint {
@@ -1119,6 +1113,45 @@ mod tests {
     }
 
     #[test]
+    fn only_accents_matching_the_trim_stay_plain_without_a_streak() {
+        let developed_point = SurfacePoint {
+            along_fraction: 0.5,
+            lateral_fraction: 0.0,
+            length_pixels: 40.0,
+            half_width_pixels: 5.0,
+            dither_threshold: 0.0,
+        };
+        // Each pigment takes a turn as the third language, which colors the fin roots.
+        let mut ranked_colors = ["#f34b7d", "#555555", "#f1e05a", "#dea584", "#3572a5"];
+        let mut saw_trim_accent = false;
+        let mut saw_distinct_accent = false;
+        for _ in 0..ranked_colors.len() {
+            let koi_development = develop_dull_language_colors(ranked_colors);
+            for koi_body in KoiBody::ALL {
+                let koi_coat = KoiCoat::new(&koi_development, koi_body, |_| {
+                    developed_point.half_width_pixels
+                });
+                let trim_paint = koi_coat.paint(Print::Trim, &developed_point).unwrap();
+                let accent_paint = koi_coat.paint(Print::Accent, &developed_point).unwrap();
+                let expected_saturation = if accent_paint.shade_ramp == trim_paint.shade_ramp {
+                    saw_trim_accent = true;
+                    trim_paint.saturation
+                } else {
+                    saw_distinct_accent = true;
+                    DULL_SATURATION
+                };
+                assert_eq!(
+                    accent_paint.saturation, expected_saturation,
+                    "{koi_body:?}, accent {}",
+                    ranked_colors[2]
+                );
+            }
+            ranked_colors.rotate_left(1);
+        }
+        assert!(saw_trim_accent && saw_distinct_accent);
+    }
+
+    #[test]
     fn every_body_reads_back_from_the_name_it_writes() {
         // A name two bodies shared would read back as the first of them.
         for koi_body in KoiBody::ALL {
@@ -1128,5 +1161,24 @@ mod tests {
             "purple".parse::<KoiBody>(),
             Err(KoiBodyError::Unknown("purple".to_owned()))
         );
+    }
+
+    fn develop_dull_language_colors(ranked_colors: [&str; 5]) -> KoiDevelopment {
+        let account_snapshot: AccountSnapshot =
+            serde_json::from_str(include_str!("../tests/fixtures/account-with-history.json"))
+                .unwrap();
+        let mut koi_development = derive_koi_development(&account_snapshot).unwrap();
+        koi_development.total_contributions = FULL_COLOR_CONTRIBUTIONS;
+        koi_development.streaks.longest.clear();
+        koi_development.streaks.recent = None;
+        koi_development.language_shares = ranked_colors
+            .map(str::to_owned)
+            .into_iter()
+            .zip([0.30, 0.25, 0.20, 0.15, 0.10])
+            .collect();
+        koi_development.language_colors = ranked_colors
+            .map(|color_hex| (color_hex.to_owned(), Some(color_hex.try_into().unwrap())))
+            .into();
+        koi_development
     }
 }

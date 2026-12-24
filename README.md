@@ -22,6 +22,7 @@ the Rust library underneath is published on crates.io.
 ├── .github/      workflows, issue forms, and Dependabot
 ├── docs/         the getting-started guide and the render sheets
 ├── examples/     the profile workflow and the koi library generator
+├── scripts/      the README line updater
 ├── src/          the library and the git-koi command
 ├── tests/        the public-boundary tests and their fixtures
 └── action.yml    the GitHub Action

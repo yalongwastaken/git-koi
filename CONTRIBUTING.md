@@ -22,9 +22,11 @@ cargo build --release --locked
 
 ## Gates
 
-Every pull request passes six gates: rustfmt, Clippy with warnings denied, the
-tests, a release build, rustdoc with warnings denied, and Prettier over the
-whole tree. The exact commands live in the CI workflow,
+Every pull request passes seven checks. On stable Rust, run rustfmt, Clippy with
+warnings denied, the tests, a release build, and rustdoc with warnings denied.
+Run Prettier over the whole tree and check all targets with
+`cargo check --locked --all-targets` on the minimum Rust version specified in
+`Cargo.toml`. The exact commands live in the CI workflow,
 [.github/workflows/ci.yml](.github/workflows/ci.yml); run them locally before
 pushing. To fix formatting rather than check it:
 

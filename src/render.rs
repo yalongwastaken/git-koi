@@ -138,6 +138,7 @@ pub fn render_swim_frame(
 /// circle when none does; a longer track makes a longer loop. The coat, the lap, and
 /// any hover framing are worked out once, so drawing a whole loop through one
 /// `SwimLoop` is faster than calling `render_swim_frame` for each frame.
+#[derive(Debug)]
 pub struct SwimLoop {
     koi_coat: KoiCoat,
     behavior: Behavior,
@@ -185,7 +186,7 @@ impl SwimLoop {
 
     /// Frames in the loop; frame numbers wrap around it.
     pub fn frame_count(&self) -> u32 {
-        stretched_frame_count(self.behavior, self.lap.stretch())
+        stretched_frame_count(self.behavior, self.lap.lap_stretch())
     }
 
     /// Render one frame of the loop. Identical inputs produce identical pixels without
@@ -206,7 +207,7 @@ impl SwimLoop {
     /// on a lap, or the hover framing moved against the pose's drift.
     fn calculate_pose_and_center(&self, frame_index: u32) -> (SwimPose, [f64; 2]) {
         let swim_pose =
-            calculate_stretched_swim_pose(self.behavior, frame_index, self.lap.stretch());
+            calculate_stretched_swim_pose(self.behavior, frame_index, self.lap.lap_stretch());
         let pose_center = match (swim_pose.course, &self.hover_fit) {
             (Course::Hover { drift_pixels, .. }, Some(hover_fit)) => [0, 1].map(|axis_index| {
                 hover_fit.sweep_center[axis_index]
@@ -219,6 +220,7 @@ impl SwimLoop {
 }
 
 /// One framing for a whole hovering loop.
+#[derive(Debug)]
 struct HoverFit {
     sweep_center: [f64; 2],
     /// Shares of the pose's drift that keep every frame inside, from zero through one.
@@ -273,10 +275,10 @@ fn fit_hover_loop(pond_size: PondSize, behavior: Behavior, koi_anatomy: &KoiAnat
         sweep_center: [0.0; 2],
         drift_scales: [1.0; 2],
     };
-    for axis_index in 0..2 {
+    for (axis_index, half_side_pixels) in half_pond_sides.into_iter().enumerate() {
         let [curve_min, curve_max] = measure_sweep(&curve_frames, axis_index);
         let [drawn_min, drawn_max] = measure_sweep(&drawn_frames, axis_index);
-        let half_room_pixels = half_pond_sides[axis_index] - EDGE_CLEARANCE_PIXELS;
+        let half_room_pixels = half_side_pixels - EDGE_CLEARANCE_PIXELS;
         let sweep_center = ((curve_min + curve_max) / 2.0)
             .max(drawn_max - half_room_pixels)
             .min(drawn_min + half_room_pixels);
@@ -364,8 +366,8 @@ fn keeps_lap_inside(
     koi_anatomy: &KoiAnatomy,
     pond_size: PondSize,
 ) -> bool {
-    (0..stretched_frame_count(behavior, lap.stretch())).all(|frame_index| {
-        let swim_pose = calculate_stretched_swim_pose(behavior, frame_index, lap.stretch());
+    (0..stretched_frame_count(behavior, lap.lap_stretch())).all(|frame_index| {
+        let swim_pose = calculate_stretched_swim_pose(behavior, frame_index, lap.lap_stretch());
         let drawn_bounds = measure_drawn_bounds(koi_anatomy, &swim_pose, Some(lap));
         is_drawn_inside_pond(drawn_bounds, LAP_VIEW_CENTER, pond_size)
     })

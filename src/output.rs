@@ -1,12 +1,12 @@
 //! Image and animation encoding; callers own destinations and publication.
 //!
-//! Every export is [`STATIC_EXPORT_SCALE`] times the native canvas on each side, so the
-//! pixel art stays crisp: [`encode_png`] for the still, [`encode_svg`] for a vector
-//! document of the same pixels, [`encode_gif`] for a behavior's loop, and
-//! [`encode_preview_html`] for a page that shows the GIF and PNG beside it on GitHub's
-//! light and dark page colors. Each export is the size of its frame's pond; the
-//! `_scaled` encoders take another [`ExportScale`], such as one for a large pond whose
-//! GIF would otherwise be too heavy for phones to play.
+//! [`encode_png`] writes a still, [`encode_svg`] a vector document of the same pixels,
+//! and [`encode_gif`] a behavior's loop. [`encode_preview_html`] shows the GIF and PNG
+//! on GitHub's light and dark page colors.
+//!
+//! By default, each side of the pond is enlarged by [`STATIC_EXPORT_SCALE`]. The
+//! `_scaled` encoders accept an [`ExportScale`] from 1 to 4. Choose 1 to export a
+//! large pond at its native size.
 
 use std::borrow::{Borrow, Cow};
 use std::collections::BTreeMap;
@@ -18,11 +18,11 @@ use crate::motion::FRAMES_PER_SECOND;
 use crate::pond::{PondSize, parse_whole_number};
 use crate::render::{FRAME_HEIGHT_PIXELS, FRAME_WIDTH_PIXELS, KoiFrame};
 
-/// Each native pixel becomes this many export pixels on each side.
+/// By default, each native pixel becomes this many export pixels on each side.
 pub const STATIC_EXPORT_SCALE: u32 = 2;
-/// Width of every exported image of the default pond.
+/// Width of the default pond at the default scale.
 pub const STATIC_WIDTH_PIXELS: u32 = FRAME_WIDTH_PIXELS * STATIC_EXPORT_SCALE;
-/// Height of every exported image of the default pond.
+/// Height of the default pond at the default scale.
 pub const STATIC_HEIGHT_PIXELS: u32 = FRAME_HEIGHT_PIXELS * STATIC_EXPORT_SCALE;
 
 /// How many export pixels each native pixel becomes on each side, from
@@ -34,8 +34,8 @@ pub struct ExportScale(u32);
 impl ExportScale {
     /// The smallest scale: one export pixel per native pixel.
     pub const MIN: u32 = 1;
-    /// The largest scale. Frames are scaled one at a time as they are encoded, so the
-    /// scale adds little memory.
+    /// The largest scale. Frames are scaled one at a time, but each scaled frame
+    /// contains 16 times as many pixels at this scale as at scale 1.
     pub const MAX: u32 = 4;
 
     /// A scale of this many export pixels per native pixel on each side, from

@@ -175,12 +175,14 @@ const LAP_PIXELS_PER_LOOP: f64 = 600.0;
 const PACE_TOLERANCE: f64 = 0.15;
 
 /// The lap a koi swims in a pond, and how many loops it lasts.
+#[derive(Debug)]
 pub(crate) struct Lap {
     path: LapPath,
     /// How many times as long as the default loop each lap lasts.
-    stretch: u32,
+    lap_stretch: u32,
 }
 
+#[derive(Debug)]
 enum LapPath {
     Circle { radius_pixels: f64 },
     Track(LapTrack),
@@ -225,13 +227,13 @@ impl Lap {
         };
         Self {
             path,
-            stretch: count_lap_loops(length_pixels),
+            lap_stretch: calculate_lap_stretch(length_pixels),
         }
     }
 
     /// How many times as long as the default loop each lap lasts.
-    pub(crate) fn stretch(&self) -> u32 {
-        self.stretch
+    pub(crate) fn lap_stretch(&self) -> u32 {
+        self.lap_stretch
     }
 
     /// Where a point this far behind the head sits, measured along the lap, when the
@@ -255,7 +257,7 @@ impl Lap {
 }
 
 /// How many loops a lap of this length lasts, so the koi keeps about its pace.
-fn count_lap_loops(length_pixels: f64) -> u32 {
+fn calculate_lap_stretch(length_pixels: f64) -> u32 {
     (length_pixels / LAP_PIXELS_PER_LOOP).round().max(1.0) as u32
 }
 
@@ -277,6 +279,7 @@ pub(crate) fn calculate_lap_radius(body_length_pixels: f64, pond_size: PondSize)
 }
 
 /// A closed track through points one pixel or less apart.
+#[derive(Debug)]
 struct LapTrack {
     /// The points in swimming order, closing back on the first.
     points: Vec<[f64; 2]>,
@@ -406,7 +409,7 @@ fn draw_checked_layout(
     let eased_points = ease(&points);
     let length_pixels = measure_distances(&eased_points)[eased_points.len() - 1];
     let pace_ratio =
-        length_pixels / (LAP_PIXELS_PER_LOOP * f64::from(count_lap_loops(length_pixels)));
+        length_pixels / (LAP_PIXELS_PER_LOOP * f64::from(calculate_lap_stretch(length_pixels)));
     (stays_inside && (pace_ratio - 1.0).abs() <= PACE_TOLERANCE).then_some(eased_points)
 }
 
@@ -807,12 +810,47 @@ mod tests {
                 calculate_lap_radius(body_length_pixels, PondSize::default()),
                 original_radius
             );
-            assert_eq!(count_lap_loops(TAU * original_radius), 1);
+            assert_eq!(calculate_lap_stretch(TAU * original_radius), 1);
         }
     }
 
     #[test]
-    fn tracks_close_stay_inside_and_keep_the_pace() {
+    fn every_traced_layout_returns_to_its_start_point_and_heading() {
+        // Easing closes any track, so closure is checked on the traced points.
+        for (half_width_pixels, end_radius_pixels) in
+            [(150.0, 60.0), (384.0, 40.0), (384.0, 100.0), (1024.0, 90.0)]
+        {
+            let mut random = SplitMix64(0);
+            let mut track_layouts = vec![draw_plain_oval(half_width_pixels, end_radius_pixels)];
+            for _ in 0..40 {
+                track_layouts.push(draw_oval(&mut random, half_width_pixels, end_radius_pixels));
+                track_layouts.push(draw_figure_eight(
+                    &mut random,
+                    half_width_pixels,
+                    end_radius_pixels,
+                ));
+            }
+            for track_layout in track_layouts {
+                let traced_points = trace(&track_layout);
+                let [end_x, end_y] = traced_points[traced_points.len() - 1];
+                let [start_x, start_y] = track_layout.start_point;
+                assert!((end_x - start_x).hypot(end_y - start_y) < 1e-6);
+                let total_turn_radians: f64 = track_layout
+                    .moves
+                    .iter()
+                    .map(|track_move| match *track_move {
+                        TrackMove::Straight { .. } => 0.0,
+                        TrackMove::Turn { sweep_radians, .. } => sweep_radians,
+                    })
+                    .sum();
+                let whole_turns = total_turn_radians / TAU;
+                assert!((whole_turns - whole_turns.round()).abs() < 1e-9);
+            }
+        }
+    }
+
+    #[test]
+    fn tracks_stay_inside_and_keep_the_pace() {
         for (pond_size, body_length_pixels) in [
             (PondSize::new(768, 256).unwrap(), 60.0),
             (PondSize::new(768, 256).unwrap(), 130.0),
@@ -828,9 +866,6 @@ mod tests {
                 let lap_track = LapTrack::draw_day_tracks(seed, pond_size, widest_radius)
                     .next()
                     .unwrap();
-                let first = lap_track.points[0];
-                let last = lap_track.points[lap_track.points.len() - 1];
-                assert!((first[0] - last[0]).hypot(first[1] - last[1]) < 1e-9);
                 assert!(lap_track.points.iter().all(|point| {
                     (0..2).all(|axis_index| {
                         point[axis_index].abs() <= half_size[axis_index] - margin + 0.5
@@ -838,7 +873,7 @@ mod tests {
                 }));
                 let length_pixels = lap_track.length_pixels();
                 let pace = length_pixels
-                    / (LAP_PIXELS_PER_LOOP * f64::from(count_lap_loops(length_pixels)));
+                    / (LAP_PIXELS_PER_LOOP * f64::from(calculate_lap_stretch(length_pixels)));
                 assert!(pace > 0.5 && pace < 1.5, "{pond_size} seed {seed}: {pace}");
             }
         }

@@ -1,4 +1,4 @@
-//! Shared shading: the outline color, ordered dithering, shade ramps, and saturation.
+//! Shared shading: ordered dithering, shade ramps, and saturation.
 
 const DITHER_RANKS: [[u8; 4]; 4] = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
 

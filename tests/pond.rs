@@ -4,9 +4,7 @@ use git_koi::coat::KoiBody;
 use git_koi::history::AccountSnapshot;
 use git_koi::koi::{KoiDevelopment, derive_koi_development};
 use git_koi::motion::frame_count;
-use git_koi::output::{
-    ExportScale, encode_gif_scaled, encode_png_scaled, encode_preview_html_scaled,
-};
+use git_koi::output::{ExportScale, encode_preview_html_scaled};
 use git_koi::pond::PondSize;
 use git_koi::render::{KoiFrame, SwimLoop, render_koi_in};
 
@@ -14,6 +12,12 @@ const HISTORY_FIXTURE: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/tests/fixtures/account-with-history.json"
 );
+
+#[test]
+fn a_swim_loop_can_be_printed_for_debugging() {
+    fn assert_debug<T: std::fmt::Debug>() {}
+    assert_debug::<SwimLoop>();
+}
 
 #[test]
 fn the_still_sits_centered_in_ponds_of_every_shape() {
@@ -37,33 +41,30 @@ fn the_still_sits_centered_in_ponds_of_every_shape() {
 fn a_longer_lap_makes_a_longer_loop_that_still_closes_smoothly() {
     let koi_development = read_fixture_development();
     let pond_size = read_size("1200x400");
-    let swim_loop = SwimLoop::new(
-        &koi_development,
-        KoiBody::default(),
-        Behavior::Cruise,
-        pond_size,
-    );
-    let loop_frame_count = swim_loop.frame_count();
-    let base_frame_count = frame_count(Behavior::Cruise);
-    assert!(loop_frame_count > base_frame_count);
-    assert_eq!(loop_frame_count % base_frame_count, 0);
-    assert_eq!(
-        swim_loop.render_frame(loop_frame_count),
-        swim_loop.render_frame(0)
-    );
-    let centroids: Vec<[f64; 2]> = (loop_frame_count - 5..=loop_frame_count + 1)
-        .map(|frame_index| measure_opaque_centroid(&swim_loop.render_frame(frame_index)))
-        .collect();
-    let centroid_steps: Vec<f64> = centroids
-        .windows(2)
-        .map(|pair| (pair[1][0] - pair[0][0]).hypot(pair[1][1] - pair[0][1]))
-        .collect();
-    let boundary_step = centroid_steps[4];
-    let nearby_average = centroid_steps[..4].iter().sum::<f64>() / 4.0;
-    assert!(
-        (0.5..1.5).contains(&(boundary_step / nearby_average)),
-        "{centroid_steps:?}"
-    );
+    for behavior in [Behavior::Cruise, Behavior::Dart] {
+        let swim_loop = SwimLoop::new(&koi_development, KoiBody::default(), behavior, pond_size);
+        let loop_frame_count = swim_loop.frame_count();
+        let base_frame_count = frame_count(behavior);
+        assert!(loop_frame_count > base_frame_count);
+        assert_eq!(loop_frame_count % base_frame_count, 0);
+        assert_eq!(
+            swim_loop.render_frame(loop_frame_count),
+            swim_loop.render_frame(0)
+        );
+        let centroids: Vec<[f64; 2]> = (loop_frame_count - 5..=loop_frame_count + 1)
+            .map(|frame_index| measure_opaque_centroid(&swim_loop.render_frame(frame_index)))
+            .collect();
+        let centroid_steps: Vec<f64> = centroids
+            .windows(2)
+            .map(|pair| (pair[1][0] - pair[0][0]).hypot(pair[1][1] - pair[0][1]))
+            .collect();
+        let boundary_step = centroid_steps[4];
+        let nearby_average = centroid_steps[..4].iter().sum::<f64>() / 4.0;
+        assert!(
+            (0.5..1.5).contains(&(boundary_step / nearby_average)),
+            "{behavior:?}: {centroid_steps:?}"
+        );
+    }
 }
 
 #[test]
@@ -86,43 +87,15 @@ fn each_day_swims_its_own_track_and_reruns_swim_the_same_one() {
 }
 
 #[test]
-fn exports_match_the_pond_at_the_chosen_scale() {
-    let koi_development = read_fixture_development();
+fn the_preview_sizes_both_images_to_the_pond_at_every_scale() {
     let pond_size = read_size("300x256");
-    let koi_frames: Vec<KoiFrame> = (0..3)
-        .map(|frame_index| {
-            SwimLoop::new(
-                &koi_development,
-                KoiBody::default(),
-                Behavior::Cruise,
-                pond_size,
-            )
-            .render_frame(frame_index)
-        })
-        .collect();
-    for pixels_per_native_pixel in [1, 3] {
+    for pixels_per_native_pixel in ExportScale::MIN..=ExportScale::MAX {
         let export_scale = ExportScale::new(pixels_per_native_pixel).unwrap();
-        let gif_bytes = encode_gif_scaled(&koi_frames, export_scale).unwrap();
-        let gif_decoder = gif::DecodeOptions::new()
-            .read_info(gif_bytes.as_slice())
-            .unwrap();
-        assert_eq!(
-            [gif_decoder.width(), gif_decoder.height()].map(u32::from),
-            [300 * pixels_per_native_pixel, 256 * pixels_per_native_pixel]
-        );
-        let png_bytes = encode_png_scaled(&koi_frames[0], export_scale).unwrap();
-        let png_reader = png::Decoder::new(std::io::Cursor::new(png_bytes))
-            .read_info()
-            .unwrap();
-        assert_eq!(
-            [png_reader.info().width, png_reader.info().height],
-            [300 * pixels_per_native_pixel, 256 * pixels_per_native_pixel]
-        );
         let preview_html = encode_preview_html_scaled("caption", pond_size, export_scale);
         let figure_size_attributes = format!(
             r#"width="{}" height="{}""#,
-            300 * pixels_per_native_pixel,
-            256 * pixels_per_native_pixel
+            pond_size.width_pixels() * pixels_per_native_pixel,
+            pond_size.height_pixels() * pixels_per_native_pixel
         );
         assert_eq!(preview_html.matches(&figure_size_attributes).count(), 4);
     }

@@ -24,7 +24,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   keeps it inside, or circles the center (#78). Without the options, every file
   is drawn exactly as before. The Action takes them as the `size` and `scale`
   inputs, and the library as `pond::PondSize`, `render::SwimLoop`,
-  `output::ExportScale`, and the `_scaled` encoders.
+  `output::ExportScale`, and the `_scaled` encoders. `render::SwimLoop`
+  implements `Debug` (#138).
 - The Action runs on Windows runners, downloading and checking the release's
   `.zip` (#36).
 - The library names its bodies and behaviors: `coat::KoiBody::ALL` and
