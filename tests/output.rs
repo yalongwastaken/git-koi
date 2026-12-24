@@ -8,9 +8,8 @@ use git_koi::koi::derive_koi_development;
 use git_koi::motion::FRAMES_PER_SECOND;
 use git_koi::output::{
     ExportScale, GifEncodingError, STATIC_EXPORT_SCALE, STATIC_HEIGHT_PIXELS, STATIC_WIDTH_PIXELS,
-    encode_gif, encode_gif_scaled, encode_png_scaled,
+    encode_gif, encode_gif_scaled, encode_png, encode_png_scaled,
 };
-use git_koi::pond::PondSize;
 use git_koi::render::{KoiFrame, SwimLoop, render_swim_frame};
 
 #[test]
@@ -18,7 +17,8 @@ fn the_gif_rebuilds_every_frame_exactly_at_every_scale() {
     let (koi_frames, gif_bytes) = encoded_feeding_excerpt();
     assert_eq!(encode_gif(koi_frames).unwrap(), *gif_bytes);
     assert_gif_shows_every_frame(gif_bytes, koi_frames, STATIC_EXPORT_SCALE);
-    let wide_frames = render_wide_cruise_excerpt();
+    let swim_loop = build_wide_cruise_loop();
+    let wide_frames = [0, 1, 2].map(|frame_index| swim_loop.render_frame(frame_index));
     for pixels_per_native_pixel in ExportScale::MIN..=ExportScale::MAX {
         let export_scale = ExportScale::new(pixels_per_native_pixel).unwrap();
         let gif_bytes = encode_gif_scaled(&wide_frames, export_scale).unwrap();
@@ -28,18 +28,30 @@ fn the_gif_rebuilds_every_frame_exactly_at_every_scale() {
 
 #[test]
 fn the_png_rebuilds_the_frame_exactly_at_every_scale() {
-    let wide_frame = &render_wide_cruise_excerpt()[0];
+    let wide_frame = build_wide_cruise_loop().render_frame(0);
+    let pond_size = wide_frame.pond_size();
     for pixels_per_native_pixel in ExportScale::MIN..=ExportScale::MAX {
         let export_scale = ExportScale::new(pixels_per_native_pixel).unwrap();
-        let png_bytes = encode_png_scaled(wide_frame, export_scale).unwrap();
+        let png_bytes = encode_png_scaled(&wide_frame, export_scale).unwrap();
+        if export_scale == ExportScale::default() {
+            assert_eq!(png_bytes, encode_png(&wide_frame).unwrap());
+        }
         let mut png_reader = png::Decoder::new(Cursor::new(png_bytes))
             .read_info()
             .unwrap();
         let mut decoded_bytes = vec![0; png_reader.output_buffer_size().unwrap()];
-        png_reader.next_frame(&mut decoded_bytes).unwrap();
-        assert!(
-            decoded_bytes == scale_to_export(wide_frame, pixels_per_native_pixel).concat(),
-            "the PNG differs at scale {pixels_per_native_pixel}"
+        let frame_info = png_reader.next_frame(&mut decoded_bytes).unwrap();
+        assert_eq!(frame_info.color_type, png::ColorType::Rgba);
+        assert_eq!(frame_info.bit_depth, png::BitDepth::Eight);
+        assert_eq!(
+            [frame_info.width, frame_info.height],
+            [pond_size.width_pixels(), pond_size.height_pixels()]
+                .map(|side_pixels| side_pixels * pixels_per_native_pixel)
+        );
+        assert_native_pixels_repeat(
+            &wide_frame,
+            decoded_bytes.as_chunks::<4>().0,
+            pixels_per_native_pixel,
         );
     }
 }
@@ -80,10 +92,7 @@ fn assert_gif_shows_every_frame(
                 canvas[box_pixels(box_index)] = [red, green, blue, 255];
             }
         }
-        assert!(
-            canvas == scale_to_export(koi_frame, pixels_per_native_pixel),
-            "a frame differs at scale {pixels_per_native_pixel}"
-        );
+        assert_native_pixels_repeat(koi_frame, &canvas, pixels_per_native_pixel);
         if gif_frame.dispose == gif::DisposalMethod::Background {
             for box_index in 0..gif_frame.buffer.len() {
                 canvas[box_pixels(box_index)] = [0; 4];
@@ -152,34 +161,40 @@ fn encoded_feeding_excerpt() -> &'static (Vec<KoiFrame>, Vec<u8>) {
     })
 }
 
-/// The first three frames of a cruise in a pond wider than it is tall.
-fn render_wide_cruise_excerpt() -> Vec<KoiFrame> {
+fn build_wide_cruise_loop() -> SwimLoop {
     let account_snapshot: AccountSnapshot =
         serde_json::from_str(include_str!("fixtures/account-with-history.json")).unwrap();
     let koi_development = derive_koi_development(&account_snapshot).unwrap();
-    let pond_size: PondSize = "300x256".parse().unwrap();
-    let swim_loop = SwimLoop::new(
+    SwimLoop::new(
         &koi_development,
         KoiBody::default(),
         Behavior::Cruise,
-        pond_size,
-    );
-    (0..3)
-        .map(|frame_index| swim_loop.render_frame(frame_index))
-        .collect()
+        "300x256".parse().unwrap(),
+    )
 }
 
-/// Repeat each native pixel this many times in both dimensions, as the export does.
-fn scale_to_export(koi_frame: &KoiFrame, pixels_per_native_pixel: u32) -> Vec<[u8; 4]> {
+/// Each native pixel fills a square of identical pixels in the decoded image.
+fn assert_native_pixels_repeat(
+    koi_frame: &KoiFrame,
+    export_pixels: &[[u8; 4]],
+    pixels_per_native_pixel: u32,
+) {
+    let native_width = koi_frame.pond_size().width_pixels() as usize;
+    let block_side = pixels_per_native_pixel as usize;
+    let export_width = native_width * block_side;
     let native_pixels = koi_frame.as_rgba_bytes().as_chunks::<4>().0;
-    let native_width = koi_frame.pond_size().width_pixels();
-    let export_width = native_width * pixels_per_native_pixel;
-    let export_height = koi_frame.pond_size().height_pixels() * pixels_per_native_pixel;
-    (0..export_width * export_height)
-        .map(|export_index| {
-            let native_x = export_index % export_width / pixels_per_native_pixel;
-            let native_y = export_index / export_width / pixels_per_native_pixel;
-            native_pixels[(native_y * native_width + native_x) as usize]
-        })
-        .collect()
+    for (native_index, native_pixel) in native_pixels.iter().enumerate() {
+        let block_left = native_index % native_width * block_side;
+        let block_top = native_index / native_width * block_side;
+        for export_y in block_top..block_top + block_side {
+            let row_start = export_y * export_width + block_left;
+            let block_row = &export_pixels[row_start..row_start + block_side];
+            assert!(
+                block_row
+                    .iter()
+                    .all(|export_pixel| export_pixel == native_pixel),
+                "native pixel {native_index} differs at scale {block_side} in row {export_y}"
+            );
+        }
+    }
 }

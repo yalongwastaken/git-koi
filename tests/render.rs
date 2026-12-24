@@ -1,5 +1,4 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::Cursor;
 
 use chrono::{Datelike, Days, NaiveDate};
 use git_koi::behavior::Behavior;
@@ -470,43 +469,6 @@ fn the_swim_loop_is_seamless_and_never_jumps() {
         .collect();
     for count_pair in opaque_counts.windows(2) {
         assert!((count_pair[1] - count_pair[0]).abs() < 0.1 * count_pair[0]);
-    }
-}
-
-#[test]
-fn png_output_doubles_each_pixel_and_repeats_exactly() {
-    let mut koi_development = read_fixture_development();
-    koi_development.total_contributions = 1_500;
-    let koi_frame = render_koi(&koi_development, KoiBody::default());
-    let png_bytes = encode_png(&koi_frame).unwrap();
-    assert_eq!(
-        png_bytes,
-        encode_png(&render_koi(&koi_development, KoiBody::default())).unwrap()
-    );
-    let mut png_reader = png::Decoder::new(Cursor::new(&png_bytes))
-        .read_info()
-        .unwrap();
-    let mut decoded_pixels = vec![0; png_reader.output_buffer_size().unwrap()];
-    let frame_info = png_reader.next_frame(&mut decoded_pixels).unwrap();
-    assert_eq!((frame_info.width, frame_info.height), (512, 512));
-    assert_eq!(frame_info.color_type, png::ColorType::Rgba);
-    for (pixel_index, native_channels) in koi_frame
-        .as_rgba_bytes()
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .enumerate()
-    {
-        let block_left = pixel_index as u32 % FRAME_WIDTH_PIXELS * 2;
-        let block_top = pixel_index as u32 / FRAME_WIDTH_PIXELS * 2;
-        for (offset_x, offset_y) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
-            let export_index =
-                ((block_top + offset_y) * frame_info.width + block_left + offset_x) as usize * 4;
-            assert_eq!(
-                &decoded_pixels[export_index..export_index + 4],
-                native_channels
-            );
-        }
     }
 }
 
