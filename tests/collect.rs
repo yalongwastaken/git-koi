@@ -346,12 +346,43 @@ fn collection_failure_exits_one_and_keeps_the_previous_snapshot() {
 #[cfg(unix)]
 #[test]
 fn collection_exits_quietly_when_standard_output_closes() {
+    // Close the reader before starting collect so the write always hits a broken pipe.
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
+    let command_output = collect_with_fake_gh("collect-closed-stdout")
+        .stdout(writer)
+        .output()
+        .unwrap();
+
+    assert_eq!(
+        String::from_utf8_lossy(&command_output.stderr),
+        "",
+        "a closed standard output is not an error"
+    );
+    assert_eq!(command_output.status.code(), Some(0));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn collection_reports_a_full_device_on_standard_output() {
+    let full_device = fs::File::options().write(true).open("/dev/full").unwrap();
+    let command_output = collect_with_fake_gh("collect-full-stdout")
+        .stdout(full_device)
+        .output()
+        .unwrap();
+
+    let stderr = String::from_utf8_lossy(&command_output.stderr);
+    assert_eq!(command_output.status.code(), Some(1), "{stderr}");
+    assert!(stderr.contains("standard output"), "{stderr}");
+}
+
+#[cfg(unix)]
+fn collect_with_fake_gh(directory_name: &str) -> Command {
     use std::os::unix::fs::PermissionsExt;
 
     // A fake gh that answers for an account created today, which has no complete day
     // yet, so collection succeeds without a calendar to fake.
-    let fake_gh_directory =
-        std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("collect-closed-stdout");
+    let fake_gh_directory = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(directory_name);
     fs::create_dir_all(&fake_gh_directory).unwrap();
     let fake_gh_path = fake_gh_directory.join("gh");
     fs::write(
@@ -373,22 +404,11 @@ esac
         std::env::var("PATH").unwrap_or_default()
     );
 
-    // Close the reader before starting collect so the write always hits a broken pipe.
-    let (reader, writer) = std::io::pipe().unwrap();
-    drop(reader);
-    let command_output = Command::new(env!("CARGO_BIN_EXE_git-koi"))
+    let mut command = Command::new(env!("CARGO_BIN_EXE_git-koi"));
+    command
         .args(["collect", LOGIN])
-        .env("PATH", path_with_fake_gh)
-        .stdout(writer)
-        .output()
-        .unwrap();
-
-    assert_eq!(
-        String::from_utf8_lossy(&command_output.stderr),
-        "",
-        "a closed standard output is not an error"
-    );
-    assert_eq!(command_output.status.code(), Some(0));
+        .env("PATH", path_with_fake_gh);
+    command
 }
 
 /// Answers queries the way GitHub does for a small synthetic account and records
