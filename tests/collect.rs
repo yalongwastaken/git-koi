@@ -348,7 +348,6 @@ fn collection_failure_exits_one_and_keeps_the_previous_snapshot() {
 #[test]
 fn collection_exits_quietly_when_standard_output_closes() {
     use std::os::unix::fs::PermissionsExt;
-    use std::process::Stdio;
 
     // A fake gh that answers for an account created today, which has no complete day
     // yet, so collection succeeds without a calendar to fake.
@@ -375,16 +374,15 @@ esac
         std::env::var("PATH").unwrap_or_default()
     );
 
-    let mut git_koi = Command::new(env!("CARGO_BIN_EXE_git-koi"))
+    // Close the reader before starting collect so the write always hits a broken pipe.
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
+    let command_output = Command::new(env!("CARGO_BIN_EXE_git-koi"))
         .args(["collect", LOGIN])
         .env("PATH", path_with_fake_gh)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
+        .stdout(writer)
+        .output()
         .unwrap();
-    // Close the reading end before git-koi has collected anything to write.
-    drop(git_koi.stdout.take());
-    let command_output = git_koi.wait_with_output().unwrap();
 
     assert_eq!(
         String::from_utf8_lossy(&command_output.stderr),
