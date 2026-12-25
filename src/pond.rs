@@ -4,9 +4,11 @@
 //! [`crate::render::FRAME_HEIGHT_PIXELS`] canvas. In a square pond, laps circle the
 //! center. A wider or taller pond swims a track drawn for the account and the
 //! observation date, along the pond's long side: an oval or a figure-eight, swum either
-//! way round, with loop-the-loops and S-wiggles that curl either way. Each day draws a
-//! new track, and reruns of a day draw the same one. A longer lap lasts a whole number
-//! of times as long, so the koi keeps about the same pace in every pond.
+//! way round, with loop-the-loops and S-wiggles that curl either way. Each day usually
+//! draws a new track, though a koi in a nearly square pond may repeat one path, and
+//! reruns of a day draw the same one. A longer lap lasts a whole number of times as
+//! long, which keeps the pace similar in most ponds; a koi swims slower in the default
+//! pond, where its lap is shorter, and a large koi slowest.
 
 use std::error::Error;
 use std::f64::consts::{PI, TAU};
@@ -171,7 +173,7 @@ pub(crate) fn parse_whole_number(number_text: &str) -> Option<u32> {
 /// frames; a lap this many times longer lasts that many loops.
 const LAP_PIXELS_PER_LOOP: f64 = 600.0;
 /// A track is drawn again when its pace strays further than this share from
-/// LAP_PIXELS_PER_LOOP per loop, so the koi swims about as fast in every pond.
+/// LAP_PIXELS_PER_LOOP per loop, so the koi swims about as fast on every drawn track.
 const PACE_TOLERANCE: f64 = 0.15;
 
 /// The lap a koi swims in a pond, and how many loops it lasts.
