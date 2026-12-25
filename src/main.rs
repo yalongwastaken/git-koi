@@ -1,7 +1,9 @@
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
+use std::fmt::Display;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::str::FromStr;
 use std::time::{SystemTime, UNIX_EPOCH};
 use std::{env, fs};
 
@@ -94,8 +96,13 @@ fn main() -> ExitCode {
         }
         [Some("render"), Some(snapshot_path), ..] if !snapshot_path.starts_with('-') => {
             match parse_render_options(&program_arguments[2..]) {
-                Some(render_options) => run_render(Path::new(snapshot_path), render_options),
-                None => exit_with_usage(),
+                Ok(render_options) => run_render(Path::new(snapshot_path), render_options),
+                Err(Some(refusal_reason)) => {
+                    eprintln!("git-koi: {refusal_reason}");
+                    eprintln!("Try 'git-koi --help' for more information.");
+                    ExitCode::from(2)
+                }
+                Err(None) => exit_with_usage(),
             }
         }
         _ => exit_with_usage(),
@@ -116,33 +123,47 @@ struct RenderOptions<'a> {
 }
 
 /// Read `render`'s options, each a flag and its value, in any order and at most once;
-/// the output directory is required. Anything else is a usage error.
-fn parse_render_options(option_arguments: &[OsString]) -> Option<RenderOptions<'_>> {
+/// the output directory is required. Anything else is a usage error, which carries a
+/// reason only when an option's value was refused.
+fn parse_render_options(
+    option_arguments: &[OsString],
+) -> Result<RenderOptions<'_>, Option<String>> {
     let mut output_directory = None;
     let mut koi_body = None;
     let mut pond_size = None;
     let mut export_scale = None;
     let (option_pairs, []) = option_arguments.as_chunks::<2>() else {
-        return None;
+        return Err(None);
     };
     for [flag, value] in option_pairs {
-        let value_text = value.to_str();
-        match flag.to_str()? {
-            "--output-dir" if output_directory.is_none() && !value.is_empty() => {
+        match flag.to_str() {
+            Some("--output-dir") if output_directory.is_none() && !value.is_empty() => {
                 output_directory = Some(Path::new(value));
             }
-            "--body" if koi_body.is_none() => koi_body = Some(value_text?.parse().ok()?),
-            "--size" if pond_size.is_none() => pond_size = Some(value_text?.parse().ok()?),
-            "--scale" if export_scale.is_none() => export_scale = Some(value_text?.parse().ok()?),
-            _ => return None,
+            Some("--body") if koi_body.is_none() => koi_body = Some(parse_option_value(value)?),
+            Some("--size") if pond_size.is_none() => pond_size = Some(parse_option_value(value)?),
+            Some("--scale") if export_scale.is_none() => {
+                export_scale = Some(parse_option_value(value)?);
+            }
+            _ => return Err(None),
         }
     }
-    Some(RenderOptions {
-        output_directory: output_directory?,
+    Ok(RenderOptions {
+        output_directory: output_directory.ok_or(None)?,
         koi_body: koi_body.unwrap_or_default(),
         pond_size: pond_size.unwrap_or_default(),
         export_scale: export_scale.unwrap_or_default(),
     })
+}
+
+fn parse_option_value<Value>(value: &OsStr) -> Result<Value, Option<String>>
+where
+    Value: FromStr<Err: Display>,
+{
+    value
+        .to_string_lossy()
+        .parse()
+        .map_err(|refusal: Value::Err| Some(refusal.to_string()))
 }
 
 fn run_collect(login: &str, output_path: Option<&Path>) -> ExitCode {

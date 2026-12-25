@@ -254,46 +254,6 @@ fn render_usage_errors_exit_two_and_help_exits_zero() {
     for invalid_arguments in [
         &["render", HISTORY_FIXTURE][..],
         &["render", "--output-dir", "koi"],
-        &[
-            "render",
-            HISTORY_FIXTURE,
-            "--output-dir",
-            "koi",
-            "--body",
-            "red",
-        ],
-        &[
-            "render",
-            HISTORY_FIXTURE,
-            "--output-dir",
-            "koi",
-            "--size",
-            "100x100",
-        ],
-        &[
-            "render",
-            HISTORY_FIXTURE,
-            "--output-dir",
-            "koi",
-            "--size",
-            "wide",
-        ],
-        &[
-            "render",
-            HISTORY_FIXTURE,
-            "--output-dir",
-            "koi",
-            "--scale",
-            "0",
-        ],
-        &[
-            "render",
-            HISTORY_FIXTURE,
-            "--output-dir",
-            "koi",
-            "--scale",
-            "5",
-        ],
         &["render", HISTORY_FIXTURE, "--output-dir", "koi", "--size"],
         &[
             "render",
@@ -319,6 +279,41 @@ fn render_usage_errors_exit_two_and_help_exits_zero() {
     let help_output = run_git_koi(&["render", "--help"]);
     assert_eq!(help_output.status.code(), Some(0));
     assert!(String::from_utf8_lossy(&help_output.stdout).contains("platinum"));
+}
+
+#[test]
+fn invalid_render_values_print_the_reason_and_point_to_help_and_exit_two() {
+    for (option, invalid_value, expected_reason) in [
+        ("--body", "red", "koi body \"red\" is not one of "),
+        ("--size", "4096x256", "pond size 4096x256 needs each side "),
+        ("--size", "wide", "pond size \"wide\" is not WIDTHxHEIGHT"),
+        ("--scale", "0", "export scale 0 is not from "),
+        (
+            "--scale",
+            "five",
+            "export scale \"five\" is not a whole number",
+        ),
+    ] {
+        let command_output = run_git_koi(&[
+            "render",
+            HISTORY_FIXTURE,
+            "--output-dir",
+            "koi",
+            option,
+            invalid_value,
+        ]);
+        assert_eq!(command_output.status.code(), Some(2), "{option}");
+        let error_text = String::from_utf8_lossy(&command_output.stderr);
+        assert!(
+            error_text.starts_with(&format!("git-koi: {expected_reason}")),
+            "{error_text}"
+        );
+        assert!(
+            error_text.ends_with("\nTry 'git-koi --help' for more information.\n"),
+            "{error_text}"
+        );
+        assert_eq!(error_text.lines().count(), 2, "{error_text}");
+    }
 }
 
 #[test]

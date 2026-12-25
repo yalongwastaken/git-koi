@@ -73,6 +73,9 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `git-koi collect`'s standard output: UTF-16 from `>`, or UTF-8 after a
   byte-order mark from `Out-File -Encoding utf8`. It failed with "stream did not
   contain valid UTF-8" or "expected value at line 1 column 1" (#153).
+- When `git-koi render` refuses a `--body`, `--size`, or `--scale` value, it
+  prints the reason and points to `--help`. It used to print only the usage text
+  (#142).
 
 ### Security
 
