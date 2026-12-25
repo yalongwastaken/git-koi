@@ -10,7 +10,7 @@ readme = "README.md"
 license = "MIT"
 keywords = ["github", "profile", "koi", "pixel-art", "gif"]
 categories = ["command-line-utilities", "visualization"]
-exclude = ["/.github", "/docs"]
+exclude = ["/.github", "/docs", "/rust-toolchain.toml"]
 
 [dependencies]
 chrono = { version = "0.4", default-features = false, features = ["std", "serde"] }

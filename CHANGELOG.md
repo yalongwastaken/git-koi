@@ -24,12 +24,15 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   keeps it inside, or circles the center (#78). Without the options, every file
   is drawn exactly as before. The Action takes them as the `size` and `scale`
   inputs, and the library as `pond::PondSize`, `render::SwimLoop`,
-  `output::ExportScale`, and the `_scaled` encoders.
+  `output::ExportScale`, and the `_scaled` encoders. `render::SwimLoop`
+  implements `Debug` (#138).
 - The Action runs on Windows runners, downloading and checking the release's
   `.zip` (#36).
 - The library names its bodies and behaviors: `coat::KoiBody::ALL` and
   `behavior::Behavior::ALL` list them, and both read and write their names
   (#82).
+- The library's `history::LanguageColor` implements `FromStr`, so
+  `"#dea584".parse()` reads a color. `TryFrom<&str>` still works.
 
 ### Changed
 
@@ -63,10 +66,13 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A `git-koi render` that fails while writing its files, on a full disk for
   example, keeps every previous file instead of leaving the new GIF beside the
   old still and preview (#77).
+- `git-koi collect` exits quietly when standard output closes early, as in
+  `git-koi collect LOGIN | head`, instead of printing a broken pipe error and
+  exiting 1 (#147).
 - `git-koi render` reads a snapshot that Windows PowerShell saved from
   `git-koi collect`'s standard output: UTF-16 from `>`, or UTF-8 after a
   byte-order mark from `Out-File -Encoding utf8`. It failed with "stream did not
-  contain valid UTF-8" or "expected value at line 1 column 1".
+  contain valid UTF-8" or "expected value at line 1 column 1" (#153).
 
 ### Security
 

@@ -2,6 +2,7 @@
 
 use crate::koi::{ADULT_CONTRIBUTIONS, YOUNG_SHAPE_CONTRIBUTIONS, calculate_growth_fraction};
 
+#[derive(Debug)]
 pub(super) struct KoiAnatomy {
     pub(super) body_length_pixels: f64,
     pub(super) body_width_pixels: f64,

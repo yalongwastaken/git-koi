@@ -17,8 +17,9 @@ night:
    <img src="koi/koi.gif" width="256" alt="My koi" />
    ```
 
-   The GIF is drawn at exactly twice the koi's pixel size, so `width="256"`
-   shows it at native size without blurring.
+   The default 256×256 pond and `scale: 2` produce a 512×512 GIF. Set
+   `width="256"` to show it at the pond's native width. If you change the pond
+   size, use its width in native pixels for the same effect.
 
 3. Run the workflow once from the repository's Actions tab, so the first koi
    appears without waiting for midnight.
@@ -199,6 +200,7 @@ replaces the files only after all of them are written, so a run that fails while
 drawing or writing keeps the previous files; a run that succeeds prints nothing.
 Both print errors to standard error and exit 1; invalid usage exits 2.
 `git-koi --help` prints the full usage and `git-koi --version` the version.
+`collect` exits quietly if standard output closes early, as with `head`.
 
 ## As a Library
 
