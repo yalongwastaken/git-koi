@@ -31,6 +31,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The library names its bodies and behaviors: `coat::KoiBody::ALL` and
   `behavior::Behavior::ALL` list them, and both read and write their names
   (#82).
+- The library's `history::LanguageColor` implements `FromStr`, so
+  `"#dea584".parse()` reads a color. `TryFrom<&str>` still works.
 
 ### Changed
 

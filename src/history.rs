@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt;
+use std::str::FromStr;
 
 use chrono::{Datelike, IsoWeek, NaiveDate};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -33,10 +34,11 @@ pub struct AccountSnapshot {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct LanguageColor(pub [u8; 3]);
 
-impl TryFrom<&str> for LanguageColor {
-    type Error = String;
+/// Read as `#rrggbb`, such as `#dea584`.
+impl FromStr for LanguageColor {
+    type Err = String;
 
-    fn try_from(color_text: &str) -> Result<Self, Self::Error> {
+    fn from_str(color_text: &str) -> Result<Self, Self::Err> {
         let hex_digits = color_text
             .strip_prefix('#')
             .filter(|hex_digits| {
@@ -47,6 +49,14 @@ impl TryFrom<&str> for LanguageColor {
             u8::from_str_radix(&hex_digits[start..start + 2], 16).expect("validated hex digits")
         };
         Ok(Self([channel(0), channel(2), channel(4)]))
+    }
+}
+
+impl TryFrom<&str> for LanguageColor {
+    type Error = String;
+
+    fn try_from(color_text: &str) -> Result<Self, Self::Error> {
+        color_text.parse()
     }
 }
 
