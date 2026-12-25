@@ -1,12 +1,12 @@
 name: Release
 
-# A version tag builds and attests the binaries, publishes the GitHub Release
-# from a draft so it can be immutable, proves the Action downloads and verifies
-# what was just released, and only then publishes the crate from the protected
-# release environment, since that cannot be undone. The major tag the Action is
-# referenced by is moved by hand afterwards, because the tag ruleset lets only an
-# admin move it. Every step that creates something skips it when it already
-# exists, so a rerun is safe.
+# A version tag builds and attests the binaries, verifies each archive as the Action
+# will, publishes the GitHub Release from a draft so it can be immutable, proves the
+# Action downloads and verifies what was just released, and only then publishes the
+# crate from the protected release environment, since that cannot be undone. The
+# major tag the Action is referenced by is moved by hand afterwards, because the tag
+# ruleset lets only an admin move it. Every step that creates something skips it when
+# it already exists, so a rerun is safe.
 on:
   push:
     tags: ["v[0-9]+.[0-9]+.[0-9]+"]
@@ -128,6 +128,16 @@ jobs:
         with:
           path: release-assets
           merge-multiple: true
+      # A published release cannot be repaired, so an archive the Action would refuse
+      # stops the job here, before this run creates or publishes a release. With no
+      # archives, the pattern itself is checked and fails.
+      - name: Verify each archive as the Action will
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for archive in release-assets/*.tar.gz release-assets/*.zip; do
+            bash scripts/verify-archive.sh "$archive" "$VERSION"
+          done
       # An immutable release takes no assets once published, so the release is
       # drafted, given its assets, and only then published. A rerun finds the draft
       # and finishes it, or finds the release published and leaves it alone.

@@ -82,17 +82,20 @@ A release is a version tag, and the release workflow does the rest.
 
 The workflow checks the tag against the manifest and the changelog, builds the
 binaries for Linux, macOS, and Windows, attests each archive's build provenance,
-and publishes the GitHub Release with the changelog section as its notes. It
-drafts the release, uploads the assets, and only then publishes it, because
-releases are immutable: once published, neither the assets nor the tag can
-change, so a broken release is fixed by the next version, never in place. It
-then runs the Action against that release, which checks the attestation. Only
-once that passes does the `release` environment, after approval, publish the
-crate through crates.io trusted publishing, which cannot be undone, and only
-then is the major tag moved, so the Action follows the release. Every step skips
-what already exists, so rerunning a failed release is safe. The Action downloads
-the release whose version its own `Cargo.toml` names, so a release tag is the
-only thing it can be referenced at.
+verifies each archive with the script the Action uses, and publishes the GitHub
+Release with the changelog section as its notes. An archive that cannot be
+verified stops the run before it creates or publishes a release. If the cause
+was temporary, rerun all jobs; otherwise delete the tag and any draft release,
+merge a fix, and push the tag again. The workflow drafts the release, uploads
+the assets, and only then publishes it, because releases are immutable: once
+published, neither the assets nor the tag can change, so a broken release is
+fixed by the next version, never in place. It then runs the Action against that
+release, which checks the attestation. Only once that passes does the `release`
+environment, after approval, publish the crate through crates.io trusted
+publishing, which cannot be undone, and only then is the major tag moved, so the
+Action follows the release. Every step skips what already exists, so rerunning a
+failed release is safe. The Action downloads the release whose version its own
+`Cargo.toml` names, so a release tag is the only thing it can be referenced at.
 
 ## Issues and Security
 
