@@ -18,9 +18,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Install Rust
-        run: rustup toolchain install stable --profile minimal
+        run: rustup toolchain install
       - name: Build
-        run: cargo +stable build --release --locked
+        run: cargo build --release --locked
       - name: Collect the owner's snapshot
         env:
           GH_TOKEN: ${{ github.token }}

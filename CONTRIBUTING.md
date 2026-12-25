@@ -5,8 +5,8 @@ change, and what a pull request looks like.
 
 ## Requirements
 
-- Rust with Cargo, rustfmt, and Clippy, at least the `rust-version` in
-  [Cargo.toml](Cargo.toml). Install it with [rustup](https://rustup.rs).
+- [rustup](https://rustup.rs), which installs the Rust version pinned in
+  [rust-toolchain.toml](rust-toolchain.toml), with rustfmt and Clippy.
 - Node.js, which runs Prettier for documentation and configuration files.
 - The [GitHub CLI](https://cli.github.com), authenticated, to run
   `git-koi collect` against a real account.
@@ -22,9 +22,9 @@ cargo build --release --locked
 
 ## Gates
 
-Every pull request passes seven checks. On stable Rust, run rustfmt, Clippy with
-warnings denied, the tests, a release build, and rustdoc with warnings denied.
-Run Prettier over the whole tree and check all targets with
+Every pull request passes seven checks. On the pinned Rust, run rustfmt, Clippy
+with warnings denied, the tests, a release build, and rustdoc with warnings
+denied. Run Prettier over the whole tree and check all targets with
 `cargo check --locked --all-targets` on the minimum Rust version specified in
 `Cargo.toml`. The exact commands live in the CI workflow,
 [.github/workflows/ci.yml](.github/workflows/ci.yml); run them locally before
