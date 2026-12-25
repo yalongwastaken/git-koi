@@ -53,7 +53,7 @@ runs:
       run: |
         version=$(grep -m1 '^version' "$GITHUB_ACTION_PATH/Cargo.toml" | cut -d'"' -f2)
         # Written here rather than read from Cargo.toml, so a change to the crate's
-        # metadata cannot send the download, or its verification, anywhere else.
+        # metadata cannot send the download anywhere else.
         repository=yalongwastaken/git-koi
         case "$RUNNER_OS-$RUNNER_ARCH" in
           Linux-X64) target=x86_64-unknown-linux-musl ;;
@@ -79,15 +79,8 @@ runs:
           exit 1
         fi
         cd "$install_dir"
-        # The attestation proves this repository's release workflow built the
-        # archive from the version's tag on a GitHub-hosted runner, and that the
-        # archive is intact. Its signature, not where the bundle came from, is what
-        # is trusted, and reading it from disk needs neither the attestation API
-        # nor any token permission.
-        if ! gh attestation verify "$archive" --bundle "$archive.sigstore.json" --repo "$repository" \
-            --signer-workflow "$repository/.github/workflows/release.yml" \
-            --source-ref "refs/tags/v$version" --deny-self-hosted-runners > /dev/null; then
-          echo "could not verify that $archive was built by $repository's release workflow from v$version; not running it" >&2
+        if ! bash "$GITHUB_ACTION_PATH/scripts/verify-archive.sh" "$archive" "$version"; then
+          echo "not running $archive" >&2
           exit 1
         fi
         case "$archive" in
