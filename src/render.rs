@@ -135,9 +135,9 @@ pub fn render_swim_frame(
 /// default pond it draws exactly what `render_swim_frame` draws. In a pond that is not
 /// square, laps follow the first of the day's tracks, as [`crate::pond`] draws them,
 /// that keeps the whole fish a clear pixel from every edge in every frame, or the
-/// circle when none does; a longer track makes a longer loop. The coat, the lap, and
-/// any hover framing are worked out once, so drawing a whole loop through one
-/// `SwimLoop` is faster than calling `render_swim_frame` for each frame.
+/// widest circle that does when no track can; a longer track makes a longer loop. The
+/// coat, the lap, and any hover framing are worked out once, so drawing a whole loop
+/// through one `SwimLoop` is faster than calling `render_swim_frame` for each frame.
 #[derive(Debug)]
 pub struct SwimLoop {
     koi_coat: KoiCoat,
@@ -162,10 +162,9 @@ impl SwimLoop {
         let (lap, hover_fit) = match calculate_swim_pose(behavior, 0).course {
             Course::Lap { .. } => {
                 let lap = Lap::draw_day_tracks(koi_development, pond_size, body_length_pixels)
-                    .find(|day_track| {
-                        keeps_lap_inside(day_track, behavior, &koi_anatomy, pond_size)
-                    })
-                    .unwrap_or_else(|| Lap::draw_circle(pond_size, body_length_pixels));
+                    .chain(Lap::draw_tightening_circles(pond_size, body_length_pixels))
+                    .find(|lap| keeps_lap_inside(lap, behavior, &koi_anatomy, pond_size))
+                    .expect("the default pond's circle keeps the koi inside every pond");
                 (lap, None)
             }
             // A hovering koi swims no lap, so its lap is never followed.
@@ -586,20 +585,31 @@ mod tests {
     }
 
     #[test]
-    fn the_largest_koi_stays_a_clear_pixel_inside_the_thinnest_ponds_and_the_default_one() {
-        const LAPPING_ACCOUNT_COUNT: u64 = 24;
-        let ponds: [PondSize; 4] = ["256x256", "400x256", "2048x256", "256x2048"]
-            .map(|pond_text| pond_text.parse().unwrap());
-        let cases = ponds.into_iter().flat_map(|pond_size| {
-            Behavior::ALL.into_iter().flat_map(move |behavior| {
-                // A hovering koi swims no track, so every account hovers alike.
-                let account_count = match calculate_swim_pose(behavior, 0).course {
-                    Course::Lap { .. } => LAPPING_ACCOUNT_COUNT,
-                    Course::Hover { .. } => 1,
-                };
-                (0..account_count).map(move |account_index| (pond_size, behavior, account_index))
-            })
-        });
+    fn the_largest_koi_stays_a_clear_pixel_inside_square_and_thin_ponds() {
+        // Each pond with how many accounts lap it: one where the largest darting koi fits
+        // no track, since it then laps the same circle for every account.
+        let ponds: [(PondSize, u64); 6] = [
+            ("256x256", 1),
+            ("300x300", 1),
+            ("700x701", 1),
+            ("400x256", 24),
+            ("2048x256", 24),
+            ("256x2048", 24),
+        ]
+        .map(|(pond_text, account_count)| (pond_text.parse().unwrap(), account_count));
+        let cases = ponds
+            .into_iter()
+            .flat_map(|(pond_size, lapping_account_count)| {
+                Behavior::ALL.into_iter().flat_map(move |behavior| {
+                    // A hovering koi swims no track, so every account hovers alike.
+                    let account_count = match calculate_swim_pose(behavior, 0).course {
+                        Course::Lap { .. } => lapping_account_count,
+                        Course::Hover { .. } => 1,
+                    };
+                    (0..account_count)
+                        .map(move |account_index| (pond_size, behavior, account_index))
+                })
+            });
         for (pond_size, behavior, account_index) in cases {
             let mut koi_development =
                 develop_with_contributions(crate::koi::MAX_GROWTH_CONTRIBUTIONS);

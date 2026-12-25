@@ -189,11 +189,30 @@ enum LapPath {
 }
 
 impl Lap {
-    /// The circle a koi of this length laps around the pond's center: the widest turn
-    /// [`calculate_lap_radius`] gives, which is the lap of every square pond.
+    /// The widest circle a koi of this length may lap around the pond's center, by
+    /// [`calculate_lap_radius`]'s estimate.
     pub(crate) fn draw_circle(pond_size: PondSize, body_length_pixels: f64) -> Self {
         Self::from_path(LapPath::Circle {
             radius_pixels: calculate_lap_radius(body_length_pixels, pond_size),
+        })
+    }
+
+    /// Circles around the pond's center for a koi of this length, for when none of the
+    /// day's tracks keeps it inside: the widest first, then each a pixel tighter. The
+    /// last is the default pond's circle, which fits every pond, since no pond has a
+    /// shorter side.
+    pub(crate) fn draw_tightening_circles(
+        pond_size: PondSize,
+        body_length_pixels: f64,
+    ) -> impl Iterator<Item = Self> {
+        let widest_radius_pixels = calculate_lap_radius(body_length_pixels, pond_size);
+        let tightest_radius_pixels = calculate_lap_radius(body_length_pixels, PondSize::default());
+        let step_count = (widest_radius_pixels - tightest_radius_pixels).ceil() as u32;
+        (0..=step_count).map(move |tightened_pixels| {
+            Self::from_path(LapPath::Circle {
+                radius_pixels: (widest_radius_pixels - f64::from(tightened_pixels))
+                    .max(tightest_radius_pixels),
+            })
         })
     }
 
@@ -201,8 +220,8 @@ impl Lap {
     /// account and the observation date, so a day always gives the same tracks in the
     /// same order: each layout that stays within the widest turn's reach of the pond's
     /// center lines and keeps the koi's pace, then a plain oval. A square pond has no
-    /// tracks; its koi laps [`Self::draw_circle`]. Tracks are drawn only as they are
-    /// asked for.
+    /// tracks; its koi laps one of [`Self::draw_tightening_circles`]. Tracks are drawn
+    /// only as they are asked for.
     pub(crate) fn draw_day_tracks(
         koi_development: &KoiDevelopment,
         pond_size: PondSize,
