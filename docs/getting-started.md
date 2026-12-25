@@ -81,16 +81,18 @@ with:
 <img src="koi/koi.gif" width="100%" alt="My koi" />
 ```
 
-In a square pond the koi circles the center. In any other it swims a track drawn
-for the day along the pond's long side: an oval or a figure-eight, swum either
-way round, with loop-the-loops and S-wiggles that curl either way. A large koi
-whose track would carry it to the pond's edge swims the next of the day's tracks
-that keeps it inside, or circles the center. A longer track makes a longer loop
-at the same pace, eight seconds per lap of about 600 native pixels. A GIF's
-weight grows with its area and its length, and GitHub's mobile app may not play
-a heavy one, so a wide pond is best exported at `scale: 1`; the README stretches
-it to fit. Each side is at least 256 native pixels, and the area at most 2048
-by 256.
+In a square pond the koi circles the center. In any other it usually swims a new
+track each day, drawn along the pond's long side: an oval or a figure-eight,
+swum either way round, with loop-the-loops and S-wiggles that curl either way.
+In a nearly square pond it may repeat one path instead. A large koi whose track
+would carry it to the pond's edge swims the next of the day's tracks that keeps
+it inside, or circles the center. A longer track makes a longer loop, which
+keeps the pace near 600 native pixels every eight seconds in most ponds. Laps in
+the default pond are shorter, so a koi swims slower there, a large one most of
+all. A wide pond also takes longer to draw. A GIF's weight grows with its area
+and its length, and GitHub's mobile app may not play a heavy one, so a wide pond
+is best exported at `scale: 1`; the README stretches it to fit. Each side is at
+least 256 native pixels, and the area at most 2048 by 256.
 
 GitHub pauses scheduled workflows in a public repository after 60 days without
 activity such as a push. A koi that stops changing during a long quiet stretch
@@ -159,14 +161,14 @@ Or download the archive for your platform from the
 [releases page](https://github.com/yalongwastaken/git-koi/releases), a `.tar.gz`
 for Linux and macOS or a `.zip` for Windows. Each archive has a `.sha256` file
 beside it; check the download with `shasum -a 256 -c` on macOS, `sha256sum -c`
-on Linux, or `certutil -hashfile` on Windows, then put `git-koi` on your `PATH`.
-macOS may refuse to open a binary it downloaded;
+on Linux, or `certutil -hashfile ARCHIVE SHA256` on Windows, then put `git-koi`
+on your `PATH`. macOS may refuse to open a binary it downloaded;
 `xattr -d com.apple.quarantine git-koi` clears that flag.
 
 From 1.1.0, each archive also has a `.sigstore.json` attestation, which proves
 this repository's release workflow built the archive from the version's tag; the
-checksum cannot. Check it with the archive's name and version in place of
-`ARCHIVE` and `VERSION`:
+checksum cannot. Check it with GitHub CLI 2.68 or newer, with the archive's name
+and version in place of `ARCHIVE` and `VERSION`:
 
 ```sh
 gh attestation verify ARCHIVE --bundle ARCHIVE.sigstore.json \

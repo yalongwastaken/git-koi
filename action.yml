@@ -16,8 +16,8 @@ inputs:
   size:
     description:
       Pond size in native pixels as WIDTHxHEIGHT, each side at least 256 and the
-      area at most 2048x256. A pond that is not square swims a new track each
-      day.
+      area at most 2048x256. In a pond that is not square the koi usually swims
+      a new track each day.
     default: 256x256
   scale:
     description:

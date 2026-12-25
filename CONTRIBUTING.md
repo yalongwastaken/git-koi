@@ -95,7 +95,9 @@ environment, after approval, publish the crate through crates.io trusted
 publishing, which cannot be undone, and only then is the major tag moved, so the
 Action follows the release. Every step skips what already exists, so rerunning a
 failed release is safe. The Action downloads the release whose version its own
-`Cargo.toml` names, so a release tag is the only thing it can be referenced at.
+`Cargo.toml` names, so reference it at a release tag, the major tag, or the
+commit of either; a commit between releases may need files the named release
+lacks.
 
 ## Issues and Security
 

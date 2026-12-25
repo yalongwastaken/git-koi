@@ -17,15 +17,17 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `git-koi render --size WIDTHxHEIGHT` draws the koi in a pond of any size, each
   side at least 256 native pixels and the area at most 2048 by 256, and
   `--scale N` exports it at 1 through 4 pixels per native pixel instead of 2. In
-  a pond that is not square the koi swims a new track each day, an oval or a
-  figure-eight swum either way round, with loop-the-loops and S-wiggles; a
-  longer track makes a longer loop at the same pace. A large koi whose track
-  would carry it to the pond's edge swims the next of the day's tracks that
-  keeps it inside, or circles the center (#78). Without the options, every file
-  is drawn exactly as before. The Action takes them as the `size` and `scale`
-  inputs, and the library as `pond::PondSize`, `render::SwimLoop`,
-  `output::ExportScale`, and the `_scaled` encoders. `render::SwimLoop`
-  implements `Debug` (#138).
+  a pond that is not square the koi usually swims a new track each day, an oval
+  or a figure-eight swum either way round, with loop-the-loops and S-wiggles; in
+  a nearly square pond it may repeat one path instead. A longer track makes a
+  longer loop, at a pace usually faster than in the default pond, most of all
+  for a large koi. A large koi whose track would carry it to the pond's edge
+  swims the next of the day's tracks that keeps it inside, or circles the center
+  (#78). Without the options, the pond and scale are as before. The Action takes
+  them as the `size` and `scale` inputs, and the library as `pond::PondSize`,
+  `render::SwimLoop`, `output::ExportScale`, and the `_scaled` encoders.
+- `git-koi render` takes its options in any order. `--body` used to be accepted
+  only after `--output-dir`.
 - The Action runs on Windows runners, downloading and checking the release's
   `.zip` (#36).
 - The library names its bodies and behaviors: `coat::KoiBody::ALL` and
@@ -42,24 +44,24 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Patches no longer lean toward a variety's classic layout, such as Kohaku
   plates, Shiro Utsuri lightning, Asagi sides, or a solid yellow or orange coat,
   so koi led by yellow or orange show more white. The sheen band and the fin
-  marks are unchanged (#110).
+  marks are unchanged (#71, #110).
 - `git-koi render` prints nothing when it succeeds. The line it printed named
   the behavior, date, and body, which `preview.html` already shows (#43).
-- `git-koi render` is about three times faster, and so is drawing a loop through
-  `render::SwimLoop`: the coat is worked out once per loop instead of once per
-  frame (#79).
+- `git-koi render` is faster, from about 1.8 times for a small koi to about 1.2
+  times for a fully grown one: the coat is worked out once per loop instead of
+  once per frame (#79).
 - When `gh` fails, `git-koi collect` prints `gh`'s own message without adding a
   sign-in hint, so a mistyped login reads as `gh`'s "Could not resolve to a
   User…" (#76).
 - `git-koi render` encodes the GIF as it draws each frame instead of holding the
-  whole loop, so it uses a few megabytes of memory in any pond (#80).
+  whole loop, so its memory no longer grows with the loop's length (#80).
+- `git-koi render` refuses an empty `--output-dir` as invalid usage. It used to
+  write its files into the current directory (#150).
 
 ### Fixed
 
-- Language markings can reach the tip of the nose instead of ending at a
-  straight cutoff behind the snout (#71).
-- The largest koi keeps a clear pixel from the edge while it rests or feeds; its
-  open mouth used to reach the edge of the frame (#78).
+- The largest koi keeps a clear pixel from the edge while it rests, deeply or
+  lightly, or feeds; its open mouth used to reach the edge of the frame (#78).
 - When GitHub's contribution calendar leaves out a day or reports one twice,
   `git-koi collect` says so and asks to try again, instead of naming a repair
   only the author of a snapshot file can make (#56).
