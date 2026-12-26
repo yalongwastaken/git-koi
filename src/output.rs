@@ -15,7 +15,7 @@ use std::fmt;
 use std::str::FromStr;
 
 use crate::motion::FRAMES_PER_SECOND;
-use crate::pond::{PondSize, parse_whole_number};
+use crate::pond::{PondSize, WholeNumberError, parse_whole_number};
 use crate::render::{FRAME_HEIGHT_PIXELS, FRAME_WIDTH_PIXELS, KoiFrame};
 
 /// By default, each native pixel becomes this many export pixels on each side.
@@ -76,9 +76,15 @@ impl FromStr for ExportScale {
     type Err = ExportScaleError;
 
     fn from_str(scale_text: &str) -> Result<Self, Self::Err> {
-        let pixels_per_native_pixel = parse_whole_number(scale_text)
-            .ok_or_else(|| ExportScaleError::Malformed(scale_text.to_owned()))?;
-        Self::new(pixels_per_native_pixel)
+        match parse_whole_number(scale_text) {
+            Ok(scale) => Self::new(scale),
+            Err(WholeNumberError::Malformed) => {
+                Err(ExportScaleError::Malformed(scale_text.to_owned()))
+            }
+            Err(WholeNumberError::Overflow) => {
+                Err(ExportScaleError::Overflow(scale_text.to_owned()))
+            }
+        }
     }
 }
 
@@ -88,6 +94,8 @@ impl FromStr for ExportScale {
 pub enum ExportScaleError {
     /// The text is not a whole number; carries the text.
     Malformed(String),
+    /// The whole number exceeds [`u32::MAX`]. Carries the scale as written.
+    Overflow(String),
     /// The scale is below [`ExportScale::MIN`] or above [`ExportScale::MAX`]; carries it.
     OutOfRange(u32),
 }
@@ -95,18 +103,24 @@ pub enum ExportScaleError {
 impl fmt::Display for ExportScaleError {
     fn fmt(&self, output_formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Malformed(scale_text) => write!(
-                output_formatter,
-                "export scale {scale_text:?} is not a whole number written in digits, such as {}",
-                ExportScale::default().pixels_per_native_pixel()
-            ),
-            Self::OutOfRange(pixels_per_native_pixel) => write!(
-                output_formatter,
-                "export scale {pixels_per_native_pixel} is not from {} through {}",
-                ExportScale::MIN,
-                ExportScale::MAX
-            ),
+            Self::Malformed(scale_text) => {
+                return write!(
+                    output_formatter,
+                    "export scale {scale_text:?} is not a whole number written in digits, such as {}",
+                    ExportScale::default().pixels_per_native_pixel()
+                );
+            }
+            Self::Overflow(scale_text) => write!(output_formatter, "export scale {scale_text}")?,
+            Self::OutOfRange(pixels_per_native_pixel) => {
+                write!(output_formatter, "export scale {pixels_per_native_pixel}")?
+            }
         }
+        write!(
+            output_formatter,
+            " is not from {} through {}",
+            ExportScale::MIN,
+            ExportScale::MAX
+        )
     }
 }
 
@@ -452,6 +466,27 @@ mod tests {
 
     const FRAME_PIXEL_COUNT: usize = (FRAME_WIDTH_PIXELS * FRAME_HEIGHT_PIXELS) as usize;
     const OPAQUE_BLACK: [u8; 4] = [0, 0, 0, 255];
+
+    #[test]
+    fn overflowing_scales_preserve_the_number_as_written() {
+        assert_eq!(
+            "4294967295".parse::<ExportScale>(),
+            Err(ExportScaleError::OutOfRange(u32::MAX))
+        );
+        for scale in ["4294967296", "0004294967296", &"9".repeat(1_000)] {
+            assert_eq!(
+                scale.parse::<ExportScale>(),
+                Err(ExportScaleError::Overflow(scale.to_owned()))
+            );
+        }
+        for scale in ["", "+2", "4294967296a"] {
+            assert_eq!(
+                scale.parse::<ExportScale>(),
+                Err(ExportScaleError::Malformed(scale.to_owned()))
+            );
+        }
+        assert_eq!("00000000000003".parse::<ExportScale>(), ExportScale::new(3));
+    }
 
     fn total_hundredths(gif_bytes: &[u8]) -> u32 {
         let mut gif_decoder = gif::DecodeOptions::new().read_info(gif_bytes).unwrap();

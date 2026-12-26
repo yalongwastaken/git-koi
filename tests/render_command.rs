@@ -283,11 +283,27 @@ fn render_usage_errors_exit_two_and_help_exits_zero() {
 
 #[test]
 fn invalid_render_values_print_the_reason_and_point_to_help_and_exit_two() {
+    let output_directory = fresh_directory("render-invalid-values").join("koi");
     for (option, invalid_value, expected_reason) in [
         ("--body", "red", "koi body \"red\" is not one of "),
         ("--size", "4096x256", "pond size 4096x256 needs each side "),
+        (
+            "--size",
+            "4294967296x256",
+            "pond size 4294967296x256 needs each side ",
+        ),
+        (
+            "--size",
+            "256x4294967296",
+            "pond size 256x4294967296 needs each side ",
+        ),
         ("--size", "wide", "pond size \"wide\" is not WIDTHxHEIGHT"),
         ("--scale", "0", "export scale 0 is not from "),
+        (
+            "--scale",
+            "4294967296",
+            "export scale 4294967296 is not from ",
+        ),
         (
             "--scale",
             "five",
@@ -298,11 +314,13 @@ fn invalid_render_values_print_the_reason_and_point_to_help_and_exit_two() {
             "render",
             HISTORY_FIXTURE,
             "--output-dir",
-            "koi",
+            output_directory.to_str().unwrap(),
             option,
             invalid_value,
         ]);
         assert_eq!(command_output.status.code(), Some(2), "{option}");
+        assert!(command_output.stdout.is_empty());
+        assert!(!output_directory.exists());
         let error_text = String::from_utf8_lossy(&command_output.stderr);
         assert!(
             error_text.starts_with(&format!("git-koi: {expected_reason}")),
