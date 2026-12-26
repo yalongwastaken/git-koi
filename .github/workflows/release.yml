@@ -19,6 +19,15 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
+      # Build and verify the same targets, even if an artifact never arrives.
+      builds: |-
+        [
+          {"target": "x86_64-unknown-linux-musl", "runner": "ubuntu-latest"},
+          {"target": "aarch64-unknown-linux-musl", "runner": "ubuntu-24.04-arm"},
+          {"target": "x86_64-apple-darwin", "runner": "macos-15-intel"},
+          {"target": "aarch64-apple-darwin", "runner": "macos-latest"},
+          {"target": "x86_64-pc-windows-msvc", "runner": "windows-latest"}
+        ]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -42,12 +51,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { target: x86_64-unknown-linux-musl, runner: ubuntu-latest }
-          - { target: aarch64-unknown-linux-musl, runner: ubuntu-24.04-arm }
-          - { target: x86_64-apple-darwin, runner: macos-15-intel }
-          - { target: aarch64-apple-darwin, runner: macos-latest }
-          - { target: x86_64-pc-windows-msvc, runner: windows-latest }
+        include: ${{ fromJSON(needs.verify.outputs.builds) }}
     runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
@@ -144,15 +148,42 @@ jobs:
         with:
           path: release-assets
           merge-multiple: true
-      # A published release cannot be repaired, so an archive the Action would refuse
-      # stops the job here, before this run creates or publishes a release. With no
-      # archives, the pattern itself is checked and fails.
-      - name: Verify each archive as the Action will
+      # A published release cannot be repaired. Only the verified files below
+      # are eligible for upload, even if the run has other artifacts.
+      - name: Verify every target's archive, checksum and attestation
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          TARGETS:
+            ${{ join(fromJSON(needs.verify.outputs.builds).*.target, ' ') }}
         run: |
-          for archive in release-assets/*.tar.gz release-assets/*.zip; do
-            bash scripts/verify-archive.sh "$archive" "$VERSION"
+          mkdir verified-assets
+          cd release-assets
+          read -ra targets <<< "${TARGETS:?no release targets}"
+          for target in "${targets[@]}"; do
+            stem="git-koi-$VERSION-$target"
+            if [[ "$target" == *windows* ]]; then
+              archive="$stem.zip"
+            else
+              archive="$stem.tar.gz"
+            fi
+            files=("$archive" "$archive.sha256" "$archive.sigstore.json")
+            for file in "${files[@]}"; do
+              if [[ ! -s "$file" ]]; then
+                echo "Missing or empty release file: $file" >&2
+                exit 1
+              fi
+            done
+
+            # Git Bash writes the binary marker '*'. Compare the whole line so
+            # a valid checksum for a different file cannot pass.
+            if ! cmp -s "$archive.sha256" <(sha256sum "$archive") &&
+               ! cmp -s "$archive.sha256" <(sha256sum --binary "$archive"); then
+              echo "Checksum or filename mismatch in $archive.sha256" >&2
+              exit 1
+            fi
+            bash ../scripts/verify-archive.sh "$archive" "$VERSION"
+            mv "${files[@]}" ../verified-assets/
           done
       # An immutable release takes no assets once published, so the release is
       # drafted, given its assets, and only then published. A rerun finds the draft
@@ -174,7 +205,7 @@ jobs:
           # reading as "not a draft" and leaving the release unpublished.
           is_draft=$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)
           if [ "$is_draft" = true ]; then
-            gh release upload "$GITHUB_REF_NAME" release-assets/* --clobber
+            gh release upload "$GITHUB_REF_NAME" verified-assets/* --clobber
             gh release edit "$GITHUB_REF_NAME" --draft=false
           fi
 
