@@ -65,7 +65,7 @@ jobs:
       - name: Build
         run:
           cargo +stable build --release --locked --target ${{ matrix.target }}
-      - name: Package with a checksum
+      - name: Package with a checksum and check extraction
         id: package
         shell: bash
         env:
@@ -76,14 +76,30 @@ jobs:
           mkdir "$ARCHIVE_STEM"
           cp LICENSE README.md CHANGELOG.md "$ARCHIVE_STEM"/
           if [[ "$TARGET" == *windows* ]]; then
-            cp "target/$TARGET/release/git-koi.exe" "$ARCHIVE_STEM"/
+            binary=git-koi.exe
+            cp "target/$TARGET/release/$binary" "$ARCHIVE_STEM"/
             archive="$ARCHIVE_STEM.zip"
             7z a -tzip "$archive" "$ARCHIVE_STEM" > /dev/null
           else
-            cp "target/$TARGET/release/git-koi" "$ARCHIVE_STEM"/
+            binary=git-koi
+            cp "target/$TARGET/release/$binary" "$ARCHIVE_STEM"/
             archive="$ARCHIVE_STEM.tar.gz"
             tar -czf "$archive" "$ARCHIVE_STEM"
           fi
+
+          # Unpack as the Action will, away from the directory we just packaged.
+          unpack_dir=$(mktemp -d)
+          (
+            cd "$unpack_dir"
+            bash "$GITHUB_WORKSPACE/scripts/unpack-archive.sh" "$GITHUB_WORKSPACE/$archive"
+          )
+          unpacked="$unpack_dir/$ARCHIVE_STEM/$binary"
+          cmp "target/$TARGET/release/$binary" "$unpacked"
+          if [[ "$RUNNER_OS" != Windows && ! -x "$unpacked" ]]; then
+            echo "$archive did not preserve execute permission for $binary" >&2
+            exit 1
+          fi
+
           if command -v sha256sum > /dev/null; then
             sha256sum "$archive" > "$archive.sha256"
           else

@@ -83,10 +83,7 @@ runs:
           echo "not running $archive" >&2
           exit 1
         fi
-        case "$archive" in
-          *.zip) unzip -q "$archive" ;;
-          *) tar -xzf "$archive" ;;
-        esac
+        bash "$GITHUB_ACTION_PATH/scripts/unpack-archive.sh" "$archive"
         echo "$install_dir/git-koi-$version-$target" >> "$GITHUB_PATH"
     - name: Collect the account snapshot
       shell: bash
