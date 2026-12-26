@@ -80,24 +80,30 @@ A release is a version tag, and the release workflow does the rest.
 4. Move the major tag, such as `v1`, with the command the workflow's summary
    gives.
 
-The workflow checks the tag against the manifest and the changelog, builds the
-binaries for Linux, macOS, and Windows, attests each archive's build provenance,
-verifies each archive with the script the Action uses, and publishes the GitHub
-Release with the changelog section as its notes. An archive that cannot be
-verified stops the run before it creates or publishes a release. If the cause
-was temporary, rerun all jobs; otherwise delete the tag and any draft release,
-merge a fix, and push the tag again. The workflow drafts the release, uploads
-the assets, and only then publishes it, because releases are immutable: once
-published, neither the assets nor the tag can change, so a broken release is
-fixed by the next version, never in place. It then runs the Action against that
-release, which checks the attestation. Only once that passes does the `release`
-environment, after approval, publish the crate through crates.io trusted
-publishing, which cannot be undone, and only then is the major tag moved, so the
-Action follows the release. Every step skips what already exists, so rerunning a
-failed release is safe. The Action downloads the release whose version its own
-`Cargo.toml` names, so reference it at a release tag, the major tag, or the
-commit of either; a commit between releases may need files the named release
-lacks.
+The workflow checks the tag against the manifest and the changelog. Each build
+runner uses [the Action's extraction script](scripts/unpack-archive.sh) to
+unpack its archive into an empty directory. It compares the extracted binary
+byte for byte with the one it built. Linux and macOS also check execute
+permission. The workflow then attests each archive's build provenance and checks
+it with [the Action's verification script](scripts/verify-archive.sh).
+
+These checks must pass before the workflow creates a release. For a temporary
+failure, rerun all jobs. If the code needs a fix and the release is still
+unpublished, delete the tag and any draft release, merge the fix, and push the
+tag again.
+
+The workflow drafts the release with the changelog section as its notes, uploads
+the assets, and then publishes it. Publication locks the assets and the tag, so
+fixing a broken release requires a new version. The workflow runs the Action on
+Linux and Windows against the published release. Once both checks pass, the
+`release` environment waits for approval to publish the crate through crates.io
+trusted publishing. This cannot be undone. Move the major tag only after the
+crate is published. Reruns skip publication of an existing GitHub release or
+crate version.
+
+The Action downloads the release named in its own `Cargo.toml`. Reference it at
+a release tag, the major tag, or the commit of either. A commit between releases
+may need files the named release lacks.
 
 ## Issues and Security
 
