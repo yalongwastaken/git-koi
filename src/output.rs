@@ -84,6 +84,7 @@ impl FromStr for ExportScale {
 
 /// Why an export scale was refused.
 #[derive(Clone, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum ExportScaleError {
     /// The text is not a whole number; carries the text.
     Malformed(String),

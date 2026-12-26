@@ -475,6 +475,7 @@ impl FromStr for KoiBody {
 
 /// Why a body name was refused.
 #[derive(Clone, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum KoiBodyError {
     /// The text names no body; carries the text.
     Unknown(String),
