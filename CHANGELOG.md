@@ -6,6 +6,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-26
+
 ### Added
 
 - `git-koi render` writes `koi-line.txt` to the output directory: one line
@@ -53,8 +55,9 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - When `gh` fails, `git-koi collect` prints `gh`'s own message without adding a
   sign-in hint, so a mistyped login reads as `gh`'s "Could not resolve to a
   User…" (#76).
-- `git-koi render` encodes the GIF as it draws each frame instead of holding the
-  whole loop, so its memory no longer grows with the loop's length (#80).
+- `git-koi render` encodes each frame before drawing the next, so it no longer
+  keeps all the uncompressed frames in memory. It still buffers the encoded GIF
+  (#80).
 - `git-koi render` refuses an empty `--output-dir` as invalid usage. It used to
   write its files into the current directory (#150).
 
@@ -64,9 +67,9 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   animation.
 - The largest koi keeps a clear pixel from the edge while it rests, deeply or
   lightly, or feeds; its open mouth used to reach the edge of the frame (#78).
-- When GitHub's contribution calendar leaves out a day or reports one twice,
-  `git-koi collect` says so and asks to try again, instead of naming a repair
-  only the author of a snapshot file can make (#56).
+- When GitHub's contribution calendar has a gap before the last reported day or
+  gives conflicting counts for the same day, `git-koi collect` now asks you to
+  try again (#56).
 - A `git-koi render` that fails while writing its files, on a full disk for
   example, keeps every previous file instead of leaving the new GIF beside the
   old still and preview (#77).
@@ -117,7 +120,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The `git-koi` library: account history, koi development, behavior, motion,
   markings, rendering, and encoding.
 
-[Unreleased]: https://github.com/yalongwastaken/git-koi/compare/v1.0.2...HEAD
+[Unreleased]: https://github.com/yalongwastaken/git-koi/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/yalongwastaken/git-koi/compare/v1.0.2...v1.1.0
 [1.0.2]: https://github.com/yalongwastaken/git-koi/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/yalongwastaken/git-koi/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/yalongwastaken/git-koi/releases/tag/v1.0.0

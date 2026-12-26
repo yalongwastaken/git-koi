@@ -63,7 +63,8 @@ fixes something different:
 Whichever you choose, from 1.1.0 on the Action runs a binary only if GitHub's
 attestation shows this repository's release workflow built it from the version's
 tag, so a binary uploaded by hand, or replaced together with its checksum,
-fails.
+fails. The runner needs GitHub CLI 2.68 or newer to check the tag with
+`--source-ref`.
 
 ### A Wider Pond
 
