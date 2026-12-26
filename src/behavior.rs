@@ -60,6 +60,7 @@ impl FromStr for Behavior {
 
 /// Why a behavior name was refused.
 #[derive(Clone, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum BehaviorError {
     /// The text names no behavior; carries the text.
     Unknown(String),

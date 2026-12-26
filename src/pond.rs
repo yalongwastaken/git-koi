@@ -117,6 +117,7 @@ impl FromStr for PondSize {
 
 /// Why a pond size was refused.
 #[derive(Clone, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum PondSizeError {
     /// The text is not `WIDTHxHEIGHT` in whole pixels; carries the text.
     Malformed(String),
