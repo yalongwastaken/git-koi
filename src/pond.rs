@@ -104,14 +104,21 @@ impl FromStr for PondSize {
     type Err = PondSizeError;
 
     fn from_str(size_text: &str) -> Result<Self, Self::Err> {
+        use WholeNumberError::{Malformed, Overflow};
+
         let (width_text, height_text) = size_text
             .split_once('x')
             .ok_or_else(|| PondSizeError::Malformed(size_text.to_owned()))?;
-        let parse_side = |side_text: &str| {
-            parse_whole_number(side_text)
-                .ok_or_else(|| PondSizeError::Malformed(size_text.to_owned()))
-        };
-        Self::new(parse_side(width_text)?, parse_side(height_text)?)
+        match [width_text, height_text].map(parse_whole_number) {
+            [Ok(width_pixels), Ok(height_pixels)] => Self::new(width_pixels, height_pixels),
+            // Both sides must be whole numbers before their size matters.
+            [Err(Malformed), _] | [_, Err(Malformed)] => {
+                Err(PondSizeError::Malformed(size_text.to_owned()))
+            }
+            [Err(Overflow), _] | [_, Err(Overflow)] => {
+                Err(PondSizeError::Overflow(size_text.to_owned()))
+            }
+        }
     }
 }
 
@@ -121,6 +128,9 @@ impl FromStr for PondSize {
 pub enum PondSizeError {
     /// The text is not `WIDTHxHEIGHT` in whole pixels; carries the text.
     Malformed(String),
+    /// Both sides are written in digits but at least one exceeds [`u32::MAX`].
+    /// Carries the complete size as written.
+    Overflow(String),
     /// A side is shorter than [`PondSize::MIN_SIDE_PIXELS`], or the area is larger than
     /// [`PondSize::MAX_AREA_PIXELS`].
     OutOfRange {
@@ -134,40 +144,47 @@ pub enum PondSizeError {
 impl fmt::Display for PondSizeError {
     fn fmt(&self, output_formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Malformed(size_text) => write!(
-                output_formatter,
-                "pond size {size_text:?} is not WIDTHxHEIGHT in pixels, such as 768x256"
-            ),
+            Self::Malformed(size_text) => {
+                return write!(
+                    output_formatter,
+                    "pond size {size_text:?} is not WIDTHxHEIGHT in pixels, such as 768x256"
+                );
+            }
+            Self::Overflow(size_text) => write!(output_formatter, "pond size {size_text}")?,
             Self::OutOfRange {
                 width_pixels,
                 height_pixels,
-            } => write!(
-                output_formatter,
-                "pond size {width_pixels}x{height_pixels} needs each side at least {} pixels \
-                 and an area of at most {} pixels, as in {}x{}",
-                PondSize::MIN_SIDE_PIXELS,
-                PondSize::MAX_AREA_PIXELS,
-                PondSize::MAX_SIDE_PIXELS,
-                PondSize::MIN_SIDE_PIXELS
-            ),
+            } => write!(output_formatter, "pond size {width_pixels}x{height_pixels}")?,
         }
+        write!(
+            output_formatter,
+            " needs each side at least {} pixels and an area of at most {} pixels, as in {}x{}",
+            PondSize::MIN_SIDE_PIXELS,
+            PondSize::MAX_AREA_PIXELS,
+            PondSize::MAX_SIDE_PIXELS,
+            PondSize::MIN_SIDE_PIXELS
+        )
     }
 }
 
 impl Error for PondSizeError {}
 
-/// Read a whole number written in digits alone, with no sign or spaces; `None` when the
-/// text is not one. Too many digits for a `u32` read as `u32::MAX`, so a range check
-/// reports them as out of range rather than malformed.
-pub(crate) fn parse_whole_number(number_text: &str) -> Option<u32> {
+pub(crate) enum WholeNumberError {
+    Malformed,
+    Overflow,
+}
+
+/// Read ASCII digits only. Check all the digits first so an overflowing prefix
+/// cannot hide a malformed suffix.
+pub(crate) fn parse_whole_number(number_text: &str) -> Result<u32, WholeNumberError> {
     if number_text.is_empty()
         || !number_text
             .bytes()
             .all(|number_byte| number_byte.is_ascii_digit())
     {
-        return None;
+        return Err(WholeNumberError::Malformed);
     }
-    Some(number_text.parse().unwrap_or(u32::MAX))
+    number_text.parse().map_err(|_| WholeNumberError::Overflow)
 }
 
 /// About how far a cruising koi swims in one loop of [`crate::motion::frame_count`]
@@ -953,9 +970,34 @@ mod tests {
                 "{width_pixels}x{height_pixels}"
             );
         }
-        assert!(matches!(
-            "99999999999x256".parse::<PondSize>(),
-            Err(PondSizeError::OutOfRange { .. })
-        ));
+    }
+
+    #[test]
+    fn overflowing_sides_preserve_the_entire_size_as_written() {
+        assert_eq!(
+            "4294967295x256".parse::<PondSize>(),
+            Err(PondSizeError::OutOfRange {
+                width_pixels: u32::MAX,
+                height_pixels: 256,
+            })
+        );
+        for size in [
+            "4294967296x256",
+            "0256x04294967296",
+            "99999999999x256",
+            "4294967296x4294967296",
+        ] {
+            assert_eq!(
+                size.parse::<PondSize>(),
+                Err(PondSizeError::Overflow(size.to_owned()))
+            );
+        }
+        for size in ["4294967296xno", "x4294967296", "4294967296x256x1"] {
+            assert_eq!(
+                size.parse::<PondSize>(),
+                Err(PondSizeError::Malformed(size.to_owned()))
+            );
+        }
+        assert_eq!("00000000000256x0256".parse(), Ok(PondSize::default()));
     }
 }
