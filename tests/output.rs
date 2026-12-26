@@ -5,7 +5,6 @@ use git_koi::behavior::Behavior;
 use git_koi::coat::KoiBody;
 use git_koi::history::AccountSnapshot;
 use git_koi::koi::derive_koi_development;
-use git_koi::motion::FRAMES_PER_SECOND;
 use git_koi::output::{
     ExportScale, GifEncodingError, STATIC_EXPORT_SCALE, STATIC_HEIGHT_PIXELS, STATIC_WIDTH_PIXELS,
     encode_gif, encode_gif_scaled, encode_png, encode_png_scaled,
@@ -122,14 +121,8 @@ fn the_gif_repeats_forever_at_fifteen_frames_per_second() {
     while let Some(gif_frame) = gif_decoder.read_next_frame().unwrap() {
         frame_delays.push(gif_frame.delay);
     }
-    // Six frames at fifteen per second last exactly 0.4 s; the delays must add up to
-    // that, with no frame held for zero time.
-    assert!(frame_delays.iter().all(|&delay| delay > 0));
-    let loop_hundredths: u32 = frame_delays.iter().map(|&delay| u32::from(delay)).sum();
-    assert_eq!(
-        loop_hundredths * FRAMES_PER_SECOND,
-        frame_delays.len() as u32 * 100
-    );
+    // At 15 fps the first three frames end at 7, 13 and 20 hundredths.
+    assert_eq!(frame_delays, [7, 6, 7, 7, 6, 7]);
     assert_eq!(gif_decoder.repeat(), gif::Repeat::Infinite);
 }
 

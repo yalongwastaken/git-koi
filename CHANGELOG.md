@@ -60,6 +60,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The library's GIF encoder no longer panics on the 9,831st frame of a long
+  animation.
 - The largest koi keeps a clear pixel from the edge while it rests, deeply or
   lightly, or feeds; its open mouth used to reach the edge of the frame (#78).
 - When GitHub's contribution calendar leaves out a day or reports one twice,

@@ -271,9 +271,9 @@ const GIF_COLOR_LIMIT: usize = 255;
 const GIF_TRANSPARENT_INDEX: u8 = 0;
 
 /// Encode a seamless loop as an animated GIF at the static export size of its frames'
-/// pond, repeating each native pixel in both dimensions. The GIF repeats forever at `FRAMES_PER_SECOND`; each
-/// delay, in hundredths of a second, is the step in a rounded running total, so a loop
-/// lasts exactly its frame count divided by the frame rate. Each frame stores only the
+/// pond, repeating each native pixel in both dimensions. The GIF repeats forever.
+/// Within each loop, the encoder rounds frame boundaries at [`FRAMES_PER_SECOND`]
+/// to the nearest hundredth of a second. Each frame stores only the
 /// box around its drawn pixels, with an exact palette of its colors, and that box clears
 /// before the next frame. Colors are never approximated: a frame with more than 255
 /// colors or a partly transparent pixel fails instead. Identical frames produce
@@ -362,8 +362,7 @@ pub fn encode_gif_scaled(
             }
         }
         gif_encoder.write_frame(&gif::Frame {
-            delay: calculate_elapsed_hundredths(frame_index + 1)
-                - calculate_elapsed_hundredths(frame_index),
+            delay: frame_delay_hundredths(frame_index),
             dispose: gif::DisposalMethod::Background,
             transparent: Some(GIF_TRANSPARENT_INDEX),
             left: (box_left * pixels_per_native_pixel) as u16,
@@ -400,11 +399,14 @@ fn find_drawn_box(native_pixels: &[[u8; 4]], native_width: u32) -> [u32; 4] {
     })
 }
 
-/// Hundredths of a second from the start of the loop to the given frame, rounded.
-fn calculate_elapsed_hundredths(frame_index: usize) -> u16 {
+/// Round both frame boundaries before subtracting. Each whole second adds exactly
+/// 100 hundredths to both, so only the frame's position within the second matters.
+fn frame_delay_hundredths(frame_index: usize) -> u16 {
     let frames_per_second = FRAMES_PER_SECOND as usize;
-    u16::try_from((frame_index * 200 + frames_per_second) / (2 * frames_per_second))
-        .expect("loops last under ten minutes")
+    let frame_in_second = frame_index % frames_per_second;
+    let rounded_hundredths =
+        |frame: usize| (frame * 100 + frames_per_second / 2) / frames_per_second;
+    (rounded_hundredths(frame_in_second + 1) - rounded_hundredths(frame_in_second)) as u16
 }
 
 /// Why a GIF was not produced.
@@ -486,6 +488,17 @@ mod tests {
             );
         }
         assert_eq!("00000000000003".parse::<ExportScale>(), ExportScale::new(3));
+    }
+
+    #[test]
+    fn frame_delays_keep_their_rhythm_in_long_loops() {
+        // The 9,831st frame ends at 65,540 hundredths, just past u16::MAX.
+        for frame_index in [9_829, 9_830, 9_831, usize::MAX] {
+            assert_eq!(
+                frame_delay_hundredths(frame_index),
+                [7, 6, 7][frame_index % 3]
+            );
+        }
     }
 
     fn total_hundredths(gif_bytes: &[u8]) -> u32 {
