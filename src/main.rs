@@ -334,33 +334,59 @@ fn write_snapshot(snapshot_json: &str, output_path: Option<&Path>) -> Result<(),
     replace_files(&[(output_path.to_path_buf(), snapshot_json.as_bytes())])
 }
 
-/// Replace the files through sibling temporary files named after them, writing every
-/// file before replacing any, so a failed write replaces nothing and leaves no
-/// temporary file. A rename can still fail after every write succeeded; the files
-/// renamed before it stay replaced.
+/// Stage all the files beside their destinations before replacing any. A failed
+/// write leaves every previous output intact. If a later rename fails, the files
+/// already replaced stay replaced.
 fn replace_files(output_files: &[(PathBuf, &[u8])]) -> Result<(), String> {
-    let temporary_paths: Vec<PathBuf> = output_files
-        .iter()
-        .map(|(output_path, _)| {
-            let mut temporary_name = output_path.file_name().unwrap_or_default().to_owned();
-            temporary_name.push(".tmp");
-            output_path.with_file_name(temporary_name)
-        })
-        .collect();
-    for (file_index, (_, file_bytes)) in output_files.iter().enumerate() {
-        let temporary_path = &temporary_paths[file_index];
-        if let Err(write_error) = fs::write(temporary_path, file_bytes) {
-            remove_temporary_files(&temporary_paths[..=file_index]);
-            return Err(format!("{}: {write_error}", temporary_path.display()));
+    let mut temporary_paths = Vec::with_capacity(output_files.len());
+    for (output_path, file_bytes) in output_files {
+        match stage_file(output_path, file_bytes) {
+            Ok(path) => temporary_paths.push(path),
+            Err(error) => {
+                remove_temporary_files(&temporary_paths);
+                return Err(error);
+            }
         }
     }
     for (file_index, (output_path, _)) in output_files.iter().enumerate() {
-        if let Err(rename_error) = fs::rename(&temporary_paths[file_index], output_path) {
+        if let Err(error) = fs::rename(&temporary_paths[file_index], output_path) {
             remove_temporary_files(&temporary_paths[file_index..]);
-            return Err(format!("{}: {rename_error}", output_path.display()));
+            return Err(format!("replace {}: {error}", output_path.display()));
         }
     }
     Ok(())
+}
+
+/// Only a successful exclusive create gives this run a file to write or remove.
+/// The process ID separates concurrent runs. Retry occupied names, including
+/// files staged earlier in this directory and leftovers from an interrupted run.
+fn stage_file(output_path: &Path, file_bytes: &[u8]) -> Result<PathBuf, String> {
+    let process_id = std::process::id();
+    for attempt in 0..100 {
+        let temporary_path =
+            output_path.with_file_name(format!(".git-koi-{process_id}-{attempt}.tmp"));
+        if temporary_path == output_path {
+            continue;
+        }
+        let mut file = match fs::File::create_new(&temporary_path) {
+            Ok(file) => file,
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(error) => {
+                return Err(format!("create {}: {error}", temporary_path.display()));
+            }
+        };
+        let write_result = file.write_all(file_bytes);
+        drop(file);
+        if let Err(error) = write_result {
+            let _ = fs::remove_file(&temporary_path);
+            return Err(format!("write {}: {error}", temporary_path.display()));
+        }
+        return Ok(temporary_path);
+    }
+    Err(format!(
+        "cannot create a temporary file for {}: all attempted names are in use",
+        output_path.display()
+    ))
 }
 
 /// Remove temporary files left by a failed replacement; one that cannot be removed is
@@ -374,6 +400,30 @@ fn remove_temporary_files(temporary_paths: &[PathBuf]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_later_staging_failure_preserves_the_first_output() {
+        // The CLI writes to a single directory. Use two destinations here so
+        // the second creation can reliably fail without relying on permissions.
+        let directory = env::temp_dir().join(format!("git-koi-staging-{}", std::process::id()));
+        fs::create_dir(&directory).unwrap();
+        let first = directory.join("first");
+        fs::write(&first, "original").unwrap();
+        // Simulate a leftover file without depending on how names are chosen.
+        let unrelated = stage_file(&first, b"keep me").unwrap();
+        let missing_parent = directory.join("missing");
+        let second = missing_parent.join("second");
+
+        let error = replace_files(&[(first.clone(), b"updated"), (second, b"new")]).unwrap_err();
+        let expected = format!("create {}", missing_parent.display());
+        assert!(error.starts_with(&expected), "{error}");
+        assert_eq!(fs::read_to_string(&first).unwrap(), "original");
+        assert_eq!(fs::read_to_string(&unrelated).unwrap(), "keep me");
+        fs::remove_file(unrelated).unwrap();
+        fs::remove_file(first).unwrap();
+        // A leaked temporary file would prevent removing the directory.
+        fs::remove_dir(directory).unwrap();
+    }
 
     #[test]
     fn the_usage_lists_every_body_the_parser_accepts_and_marks_the_default() {

@@ -6,6 +6,12 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- `git-koi collect --output FILE` and `git-koi render` now create their own
+  temporary files beside the outputs. They leave unrelated files and symbolic
+  links at the old `NAME.tmp` paths untouched (#143).
+
 ## [1.1.0] - 2026-12-26
 
 ### Added

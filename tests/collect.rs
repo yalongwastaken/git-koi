@@ -345,6 +345,46 @@ fn collection_failure_exits_one_and_keeps_the_previous_snapshot() {
 
 #[cfg(unix)]
 #[test]
+fn collect_replaces_only_the_requested_snapshot() {
+    use git_koi::history::AccountSnapshot;
+    use std::os::unix::fs::symlink;
+    use std::path::Path;
+
+    let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join("collect-replacement");
+    let _ = fs::remove_dir_all(&directory);
+    fs::create_dir(&directory).unwrap();
+    let unrelated = directory.join("snapshot.json.tmp");
+    let link = directory.join("other.json.tmp");
+    fs::write(&unrelated, "keep me").unwrap();
+    symlink(&unrelated, &link).unwrap();
+
+    for name in ["snapshot.json", "other.json"] {
+        let destination = directory.join(name);
+        fs::write(&destination, "old snapshot").unwrap();
+        let output = collect_with_fake_gh("collect-replacement-gh")
+            .arg("--output")
+            .arg(&destination)
+            .output()
+            .unwrap();
+
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(output.stdout.is_empty());
+        let snapshot: AccountSnapshot =
+            serde_json::from_slice(&fs::read(&destination).unwrap()).unwrap();
+        assert_eq!(snapshot.account_id, 1);
+        assert!(!destination.is_symlink());
+        assert_eq!(fs::read_to_string(&unrelated).unwrap(), "keep me");
+        assert_eq!(fs::read_link(&link).unwrap(), unrelated);
+    }
+    assert_eq!(fs::read_dir(directory).unwrap().count(), 4);
+}
+
+#[cfg(unix)]
+#[test]
 fn collection_exits_quietly_when_standard_output_closes() {
     // Close the reader before starting collect so the write always hits a broken pipe.
     let (reader, writer) = std::io::pipe().unwrap();

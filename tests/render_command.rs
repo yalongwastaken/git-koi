@@ -197,56 +197,113 @@ fn render_reads_a_snapshot_as_windows_powershell_saves_it() {
 }
 
 #[test]
-fn a_failed_render_exits_one_and_keeps_the_previous_files() {
-    const OUTPUT_FILE_NAMES: [&str; 4] = ["koi.gif", "koi.png", "preview.html", "koi-line.txt"];
-    let unrenderable_snapshot_directory = fresh_directory("render-failure-snapshot");
-    let unwritable_second_file_directory = fresh_directory("render-failure-second-file");
-    // A directory holds the name of koi.png's temporary file, so writing it fails.
-    let blocked_temporary_path = unwritable_second_file_directory.join("koi.png.tmp");
-    fs::create_dir(&blocked_temporary_path).unwrap();
-    let blocked_write_error = format!("git-koi: {}: ", blocked_temporary_path.display());
-    let failing_renders = [
-        (
-            unrenderable_snapshot_directory,
-            concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/account.json"),
-            "git-koi: contribution history is unavailable",
-        ),
-        (
-            unwritable_second_file_directory,
-            HISTORY_FIXTURE,
-            blocked_write_error.as_str(),
-        ),
-    ];
-    for (output_directory, snapshot_path, error_start) in failing_renders {
-        for file_name in OUTPUT_FILE_NAMES {
-            fs::write(
-                output_directory.join(file_name),
-                format!("previous {file_name}"),
-            )
-            .unwrap();
-        }
-        let entry_count_before_render = fs::read_dir(&output_directory).unwrap().count();
-        let command_output = run_git_koi(&[
-            "render",
-            snapshot_path,
-            "--output-dir",
-            output_directory.to_str().unwrap(),
-        ]);
-        assert_eq!(command_output.status.code(), Some(1));
-        let error_text = String::from_utf8_lossy(&command_output.stderr);
-        assert!(error_text.starts_with(error_start), "{error_text}");
-        for file_name in OUTPUT_FILE_NAMES {
-            let file_bytes = fs::read(output_directory.join(file_name)).unwrap();
-            assert!(
-                file_bytes == format!("previous {file_name}").as_bytes(),
-                "{file_name} was replaced"
-            );
-        }
+fn an_unrenderable_snapshot_keeps_the_previous_files() {
+    let directory = fresh_directory("render-failure-snapshot");
+    let file_names = ["koi.gif", "koi.png", "preview.html", "koi-line.txt"];
+    for name in file_names {
+        fs::write(directory.join(name), format!("previous {name}")).unwrap();
+    }
+    let output = run_git_koi(&[
+        "render",
+        concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/account.json"),
+        "--output-dir",
+        directory.to_str().unwrap(),
+    ]);
+    assert_eq!(output.status.code(), Some(1));
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        error.starts_with("git-koi: contribution history is unavailable"),
+        "{error}"
+    );
+    for name in file_names {
         assert_eq!(
-            fs::read_dir(&output_directory).unwrap().count(),
-            entry_count_before_render
+            fs::read(directory.join(name)).unwrap(),
+            format!("previous {name}").as_bytes()
         );
     }
+    assert_eq!(fs::read_dir(directory).unwrap().count(), file_names.len());
+}
+
+#[test]
+fn render_leaves_unrelated_temporary_paths_intact() {
+    let directory = fresh_directory("render-temporary-paths");
+    let unrelated = directory.join("koi.gif.tmp");
+    let occupied = directory.join("koi.png.tmp");
+    fs::write(&unrelated, "keep me").unwrap();
+    fs::create_dir(&occupied).unwrap();
+    #[cfg(unix)]
+    let link = directory.join("preview.html.tmp");
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&unrelated, &link).unwrap();
+    let unrelated_entry_count = fs::read_dir(&directory).unwrap().count();
+    fs::write(directory.join("koi.gif"), "old GIF").unwrap();
+
+    let output = run_git_koi(&[
+        "render",
+        HISTORY_FIXTURE,
+        "--output-dir",
+        directory.to_str().unwrap(),
+    ]);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(
+        fs::read(directory.join("koi.gif"))
+            .unwrap()
+            .starts_with(b"GIF")
+    );
+    assert!(directory.join("koi.png").is_file());
+    assert_eq!(fs::read_to_string(&unrelated).unwrap(), "keep me");
+    assert!(occupied.is_dir());
+    #[cfg(unix)]
+    assert_eq!(fs::read_link(&link).unwrap(), unrelated);
+    assert!(!directory.join("preview.html").is_symlink());
+    assert_eq!(
+        fs::read_dir(directory).unwrap().count(),
+        unrelated_entry_count + 4
+    );
+}
+
+#[test]
+fn a_failed_rename_cleans_up_unpublished_files_and_allows_a_retry() {
+    let directory = fresh_directory("render-failed-rename");
+    let blocked = directory.join("koi.png");
+    fs::create_dir(&blocked).unwrap();
+    let preview = directory.join("preview.html");
+    fs::write(&preview, "old preview").unwrap();
+    let unrelated = directory.join("koi-line.txt.tmp");
+    fs::write(&unrelated, "keep me").unwrap();
+    let arguments = [
+        "render",
+        HISTORY_FIXTURE,
+        "--output-dir",
+        directory.to_str().unwrap(),
+    ];
+
+    let failed = run_git_koi(&arguments);
+    assert_eq!(failed.status.code(), Some(1));
+    let error = String::from_utf8_lossy(&failed.stderr);
+    let expected = format!("git-koi: replace {}:", blocked.display());
+    assert!(error.starts_with(&expected), "{error}");
+    assert!(directory.join("koi.gif").is_file());
+    assert!(blocked.is_dir());
+    assert_eq!(fs::read_to_string(&preview).unwrap(), "old preview");
+    assert_eq!(fs::read_to_string(&unrelated).unwrap(), "keep me");
+    assert_eq!(fs::read_dir(&directory).unwrap().count(), 4);
+
+    fs::remove_dir(&blocked).unwrap();
+    let retry = run_git_koi(&arguments);
+    assert!(
+        retry.status.success(),
+        "{}",
+        String::from_utf8_lossy(&retry.stderr)
+    );
+    assert!(blocked.is_file());
+    assert_ne!(fs::read_to_string(preview).unwrap(), "old preview");
+    assert_eq!(fs::read_to_string(unrelated).unwrap(), "keep me");
+    assert_eq!(fs::read_dir(directory).unwrap().count(), 5);
 }
 
 #[test]
