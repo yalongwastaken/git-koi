@@ -26,13 +26,35 @@ if ! awk -v start_marker="$START_MARKER" -v end_marker="$END_MARKER" '
     }
   }
 ' "$KOI_README_PATH"; then
-  exit 1
+	exit 1
 fi
+
+# Keep the failed command's status even if cleanup also fails.
+fail() {
+	local status=$?
+	printf 'failed to %s\n' "$1" >&2
+	exit "$status"
+}
+
+# mktemp creates a private file. Restore the README's permissions after writing.
+if [[ $OSTYPE == darwin* ]]; then
+	readme_mode=$(stat -Lf '%OLp' "$KOI_README_PATH")
+else
+	readme_mode=$(stat -Lc '%a' -- "$KOI_README_PATH")
+fi
+
+readme_directory=$(dirname -- "$KOI_README_PATH")
+temporary=$(mktemp -- "$readme_directory/.git-koi-XXXXXXXX") ||
+	fail "create a temporary file for $KOI_README_PATH"
+trap 'rm -f -- "$temporary" || :' EXIT
 
 awk -v start_marker="$START_MARKER" -v end_marker="$END_MARKER" '
   { marker_text = $0; line_ending = sub(/\r$/, "", marker_text) ? "\r" : "" }
   marker_text == start_marker { print; print ENVIRON["KOI_LINE"] line_ending; in_section = 1; next }
   marker_text == end_marker   { in_section = 0 }
   !in_section { print }
-' "$KOI_README_PATH" > "$KOI_README_PATH.tmp" \
-  && mv "$KOI_README_PATH.tmp" "$KOI_README_PATH"
+' "$KOI_README_PATH" >"$temporary" || fail "write $temporary"
+
+chmod -- "$readme_mode" "$temporary" || fail "set permissions on $temporary"
+mv -f -- "$temporary" "$KOI_README_PATH" || fail "replace $KOI_README_PATH"
+trap - EXIT

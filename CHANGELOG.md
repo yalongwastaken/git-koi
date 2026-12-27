@@ -11,6 +11,9 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `git-koi collect --output FILE` and `git-koi render` now create their own
   temporary files beside the outputs. They leave unrelated files and symbolic
   links at the old `NAME.tmp` paths untouched (#143).
+- The Action leaves unrelated files and symbolic links at the old `NAME.tmp`
+  path untouched when updating the README. It preserves the README's read,
+  write, and execute permissions (#172).
 
 ## [1.1.0] - 2026-12-26
 
